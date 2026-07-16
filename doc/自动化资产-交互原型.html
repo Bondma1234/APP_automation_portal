@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JDO · 自动化资产交互原型</title>
+<link rel="stylesheet" href="../frontend/vendor/tabler-icons.min.css">
+<link rel="stylesheet" href="../frontend/css/tokens.css">
+<link rel="stylesheet" href="../frontend/css/components.css">
+<style>
+  *{box-sizing:border-box}
+  .jdo .proto-tabs{display:flex;gap:4px;border-bottom:.5px solid var(--color-border-tertiary);margin-bottom:13px}
+  .jdo .proto-tab{appearance:none;border:0;background:transparent;color:var(--color-text-secondary);font-size:12.5px;padding:8px 12px;cursor:pointer;border-bottom:2px solid transparent}
+  .jdo .proto-tab:hover{color:var(--color-text-primary)}
+  .jdo .proto-tab.active{color:var(--color-text-info);border-bottom-color:var(--color-text-info);font-weight:500}
+  .jdo .toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:13px}
+  .jdo .toolbar-left,.jdo .toolbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .jdo .ctl{height:34px;font-size:12.5px;padding:0 10px;border-radius:var(--border-radius-md);outline:none}
+  .jdo .searchbox{position:relative;width:245px}
+  .jdo .searchbox i{position:absolute;left:10px;top:9px;color:var(--color-text-tertiary);font-size:15px}
+  .jdo .searchbox input{width:100%;padding-left:31px}
+  .jdo .asset-main{font-weight:500;color:var(--color-text-primary);display:flex;align-items:center;gap:6px;min-width:0}
+  .jdo .asset-sub{font-size:10.8px;color:var(--color-text-tertiary);font-family:var(--font-mono);margin:3px 0 0 21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:290px}
+  .jdo .num-main{font-size:13px;color:var(--color-text-primary);font-weight:500}
+  .jdo .num-sub{font-size:10.8px;color:var(--color-text-tertiary);margin-top:2px}
+  .jdo .asset-row{cursor:pointer}
+  .jdo .asset-row.filtered{display:none}
+  .jdo .detail-shell{background:var(--color-background-tertiary);border:.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:10px 12px}
+  .jdo .detail-meta{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;padding-bottom:9px;border-bottom:.5px solid var(--color-border-tertiary)}
+  .jdo .detail-grid{display:grid;grid-template-columns:minmax(300px,43%) 1fr;gap:11px;min-height:278px}
+  .jdo .pane{border:.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);overflow:hidden;background:var(--color-background-primary)}
+  .jdo .pane-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-bottom:.5px solid var(--color-border-tertiary);font-size:12px;color:var(--color-text-secondary)}
+  .jdo .node-list{max-height:286px;overflow:auto;padding:5px}
+  .jdo .node-item{display:flex;align-items:flex-start;gap:8px;padding:7px 8px;border-radius:6px;cursor:pointer;color:var(--color-text-primary)}
+  .jdo .node-item:hover{background:var(--color-background-secondary)}
+  .jdo .node-item.active{background:var(--color-background-info)}
+  .jdo .node-item input{margin-top:2px}
+  .jdo .node-body{flex:1;min-width:0}
+  .jdo .node-name{font-family:var(--font-mono);font-size:11.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .jdo .node-path{font-size:10.5px;color:var(--color-text-tertiary);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .jdo .node-side{text-align:right;flex-shrink:0;line-height:1.35}
+  .jdo .node-detail{padding:10px 11px;max-height:286px;overflow:auto}
+  .jdo .nodeid-full{font-family:var(--font-mono);font-size:11px;line-height:1.55;color:var(--color-text-primary);word-break:break-all;background:var(--color-background-tertiary);border-radius:6px;padding:7px 9px;margin-bottom:9px}
+  .jdo .mapping-table{width:100%;border-collapse:collapse;font-size:11.5px;color:var(--color-text-primary)}
+  .jdo .mapping-table th,.jdo .mapping-table td{text-align:left;padding:6px;border-bottom:.5px solid var(--color-border-tertiary);vertical-align:top}
+  .jdo .mapping-table th{font-weight:500;color:var(--color-text-secondary)}
+  .jdo .mapping-table tr:last-child td{border-bottom:0}
+  .jdo .hint{background:var(--color-background-info);color:var(--color-text-secondary);border:.5px solid var(--color-border-info);border-radius:var(--border-radius-md);padding:8px 11px;font-size:11.5px;line-height:1.55;margin-bottom:12px}
+  .jdo .warning{background:var(--color-background-warning);color:var(--color-text-warning);border-radius:var(--border-radius-md);padding:8px 10px;font-size:11.5px;line-height:1.5;margin-bottom:9px}
+  .jdo .status-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px}
+  .jdo .empty{padding:34px 12px;text-align:center;color:var(--color-text-secondary);font-size:12px}
+  .jdo .proto-foot{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 4px 0;font-size:11px;color:var(--color-text-tertiary)}
+  .jdo .mini-tabs{display:flex;gap:4px}
+  .jdo .mini-tab{font-size:11px;padding:4px 8px;border-radius:6px;cursor:pointer;color:var(--color-text-secondary)}
+  .jdo .mini-tab.active{background:var(--color-background-info);color:var(--color-text-info)}
+  .jdo .modal-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:13px}
+  .jdo .modal-step{font-size:11px;padding:7px 8px;border-radius:6px;text-align:center;background:var(--color-background-secondary);color:var(--color-text-tertiary)}
+  .jdo .modal-step.active{background:var(--color-background-info);color:var(--color-text-info)}
+  .jdo .metric-click{cursor:pointer;transition:filter .15s}
+  .jdo .metric-click:hover{filter:brightness(1.08)}
+  @media(max-width:980px){.jdo .detail-grid{grid-template-columns:1fr}.jdo .searchbox{width:205px}.jdo .optional-col{display:none}}
+</style>
+</head>
+<body>
+<div class="jdo" id="app" style="--color-background-primary:#2b3646;--color-background-secondary:#323e4f;--color-background-tertiary:#1e2836;--color-text-primary:#e8edf4;--color-text-secondary:#98a4b5;--color-text-tertiary:#6b7889;--color-border-tertiary:rgba(255,255,255,.08);--color-border-secondary:rgba(255,255,255,.15);--color-text-info:#46c8d5;--color-background-info:rgba(70,200,213,.15);--color-border-info:rgba(70,200,213,.5);--color-text-success:#4dd497;--color-background-success:rgba(77,212,151,.16);--color-text-danger:#ef7088;--color-background-danger:rgba(239,112,136,.16);--color-text-warning:#e6b25f;--color-background-warning:rgba(230,178,95,.16);">
+  <h1 class="sr-only">JDO 自动化资产交互原型</h1>
+  <div id="frame" style="position:relative;display:flex;background:#232e3d;border:.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);overflow:hidden;flex:1;min-height:0;">
+    <aside id="sidebar" style="width:158px;flex-shrink:0;border-right:.5px solid var(--color-border-tertiary);background:#1b2431;display:flex;flex-direction:column;">
+      <div style="padding:12px 13px;border-bottom:.5px solid var(--color-border-tertiary);">
+        <div style="display:flex;align-items:center;gap:8px;font-weight:500;font-size:13px;color:var(--color-text-primary);"><span style="width:24px;height:24px;border-radius:7px;background:var(--color-background-info);color:var(--color-text-info);display:flex;align-items:center;justify-content:center;"><i class="ti ti-car" style="font-size:15px"></i></span>JDO 测试平台</div>
+        <div style="font-size:10.5px;color:var(--color-text-tertiary);margin-top:5px;padding-left:32px;">车机生态自动化回归</div>
+      </div>
+      <nav id="side" style="padding:6px 8px 12px;flex:1;min-height:0;overflow-y:auto;"></nav>
+      <div style="border-top:.5px solid var(--color-border-tertiary);padding:9px 11px;display:flex;align-items:center;gap:8px;">
+        <span style="width:26px;height:26px;border-radius:50%;background:var(--color-background-info);color:var(--color-text-info);display:flex;align-items:center;justify-content:center;font-size:12px;">张</span>
+        <div style="flex:1;line-height:1.25;"><div style="font-size:12px;color:var(--color-text-primary);">张三</div><div style="font-size:10.5px;color:var(--color-text-tertiary);">管理员</div></div>
+        <button class="iconbtn" title="退出登录"><i class="ti ti-logout"></i></button>
+      </div>
+    </aside>
+    <main style="flex:1;min-width:0;display:flex;flex-direction:column;">
+      <header style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 16px;border-bottom:.5px solid var(--color-border-tertiary);">
+        <div style="font-size:13px;"><span style="color:var(--color-text-secondary);">测试管理</span> <span style="color:var(--color-text-tertiary);">/</span> <span style="color:var(--color-text-primary);">自动化资产</span></div>
+        <div style="display:flex;align-items:center;gap:13px;">
+          <span style="font-size:12px;color:var(--color-text-secondary);"><span style="width:7px;height:7px;border-radius:50%;background:var(--color-text-success);display:inline-block;margin-right:6px;"></span>服务正常 · <span id="clock" style="font-family:var(--font-mono);font-size:11.5px;"></span></span>
+          <span style="display:flex;align-items:center;gap:5px;padding-left:12px;border-left:.5px solid var(--color-border-tertiary);"><span class="sub">主题</span><button class="tbtn" data-theme="light">原版</button><button class="tbtn active" data-theme="dark">柔和</button></span>
+        </div>
+      </header>
+      <section id="content" style="flex:1;min-width:0;min-height:0;overflow-y:auto;padding:18px 18px 22px;"></section>
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+  const app=document.getElementById('app');
+  const content=document.getElementById('content');
+  const DARK={
+    '--color-background-primary':'#2b3646','--color-background-secondary':'#323e4f','--color-background-tertiary':'#1e2836','--color-text-primary':'#e8edf4','--color-text-secondary':'#98a4b5','--color-text-tertiary':'#6b7889','--color-border-tertiary':'rgba(255,255,255,.08)','--color-border-secondary':'rgba(255,255,255,.15)','--color-text-info':'#46c8d5','--color-background-info':'rgba(70,200,213,.15)','--color-border-info':'rgba(70,200,213,.5)','--color-text-success':'#4dd497','--color-background-success':'rgba(77,212,151,.16)','--color-text-danger':'#ef7088','--color-background-danger':'rgba(239,112,136,.16)','--color-text-warning':'#e6b25f','--color-background-warning':'rgba(230,178,95,.16)'
+  };
+  const groups=[['概览',[['工作台','ti-layout-dashboard']]],['测试管理',[['测试用例','ti-list-check'],['自动化资产','ti-file-code'],['测试任务','ti-clipboard-list']]],['执行与结果',[['执行中心','ti-player-play'],['测试报告','ti-report'],['覆盖率看板','ti-chart-bar']]],['资源',[['设备管理','ti-devices'],['应用管理','ti-apps']]],['系统',[['定时调度','ti-clock'],['系统设置','ti-settings']]]];
+  document.getElementById('side').innerHTML=groups.map(g=>`<div class="glab">${g[0]}</div>${g[1].map(x=>`<button class="sbtn${x[0]==='自动化资产'?' active':''}" data-nav="${x[0]}"><i class="ti ${x[1]}" style="font-size:16px"></i>${x[0]}</button>`).join('')}`).join('');
+
+  const map=(id,title,module,priority,coverage='完整',last='最近通过')=>({id,title,module,priority,coverage,last});
+  const assets=[
+    {id:'media',name:'酷我 One Info 自动化',file:'20260706_201228_Media_automation.zip',source:'上传包',framework:'Media',app:'酷我音乐',version:'未标版本',hash:'8a41…ef2c',adapter:'media_runner · CSV 映射',nodesTotal:40,nodesMapped:33,funcCount:83,issues:7,status:'runnable',collect:'收集通过',collectedAt:'07-09 12:05',latest:{text:'36/83',state:'fail',brand:'奥迪',time:'07-09 12:06',mode:'模式未记录'},nodes:[
+      {id:'m-home',name:'test_kuwo_home_visible_tabs_readonly',path:'tests/kuwo/test_01_home.py',mapped:13,collect:'ok',last:'ok',maps:[map('KW-0005','首页推荐内容展示','首页','P1'),map('KW-0006','进入热门栏目','首页','P1'),map('KW-0007','会员专区入口展示','首页','P1'),map('KW-0010','顶部搜索入口展示','首页','P1'),map('KW-0011','我的页面入口展示','首页','P1'),map('KW-0013','首页内容可滚动','首页','P2'),map('KW-0015','MiniPlayer 展示','播放','P1'),map('KW-0016','歌曲信息展示','播放','P1'),map('KW-0018','播放按钮展示','播放','P2'),map('KW-0021','切歌按钮展示','播放','P2'),map('KW-0024','登录入口展示','账号','P2'),map('KW-0025','设置入口展示','设置','P2'),map('KW-0027','内容刷新','首页','P2')]},
+      {id:'m-search',name:'test_search_and_play_first_result',path:'tests/kuwo/test_04_search.py',mapped:6,collect:'ok',last:'fail',maps:[map('KW-0112','进入搜索页面','搜索','P1','完整','最近失败'),map('KW-0114','输入搜索关键词','搜索','P1','完整','最近失败'),map('KW-0115','展示搜索结果','搜索','P1','完整','最近失败'),map('KW-0117','播放第一条搜索结果','搜索','P1','完整','最近失败'),map('KW-0118','搜索结果曲名展示','搜索','P2','部分','最近失败'),map('KW-0120','返回酷我首页','搜索','P2','完整','最近失败')]},
+      {id:'m-player',name:'test_player_controls_and_media_session',path:'tests/kuwo/test_08_player.py',mapped:5,collect:'ok',last:'ok',maps:[map('KW-0210','播放歌曲','播放控制','P1'),map('KW-0211','暂停歌曲','播放控制','P1'),map('KW-0212','恢复播放','播放控制','P1'),map('KW-0215','切换下一首','播放控制','P1'),map('KW-0218','媒体会话状态校验','播放控制','P1','XFail','已知缺陷')]},
+      {id:'m-unmapped',name:'test_debug_dump_current_window',path:'tests/helpers/test_debug_tools.py',mapped:0,collect:'ok',last:'none',reason:'pytest 可收集，但 CSV 中没有官方用例编号；默认不进入按脚本执行范围。',maps:[]}
+    ]},
+    {id:'zcode',name:'酷我 Zcode(u2) 自动化',file:'20260708_160914_Media_automation_Zcode.zip',source:'上传包',framework:'Zcode',app:'酷我音乐',version:'未标版本',hash:'c42e…41aa',adapter:'zcode_runner · Markdown 映射',nodesTotal:18,nodesMapped:12,funcCount:12,issues:6,status:'runnable',collect:'收集通过',collectedAt:'07-09 11:54',latest:{text:'3/12',state:'fail',brand:'奥迪',time:'07-09 11:55',mode:'模式未记录'},nodes:[
+      {id:'z-tabs',name:'test_switch_tab[go_tab_my-我的]',path:'testcase/kuwo/test_01_home.py',mapped:4,collect:'ok',last:'fail',maps:[map('KW-0005','首页推荐内容展示','首页','P1','完整','最近失败'),map('KW-0006','进入热门栏目','首页','P1','完整','最近失败'),map('KW-0007','会员专区入口展示','首页','P1','完整','最近失败'),map('KW-0011','我的页面入口展示','首页','P1','完整','最近失败')]},
+      {id:'z-search',name:'test_search_page_entry',path:'testcase/kuwo/test_02_search.py',mapped:3,collect:'ok',last:'skip',maps:[map('KW-0112','进入搜索页面','搜索','P1','完整','未验证'),map('KW-0115','展示搜索结果','搜索','P1','完整','未验证'),map('KW-0120','返回酷我首页','搜索','P2','完整','未验证')]},
+      {id:'z-player',name:'test_basic_player_controls',path:'testcase/kuwo/test_03_player.py',mapped:5,collect:'ok',last:'ok',maps:[map('KW-0210','播放歌曲','播放控制','P1'),map('KW-0211','暂停歌曲','播放控制','P1'),map('KW-0212','恢复播放','播放控制','P1'),map('KW-0215','切换下一首','播放控制','P1'),map('KW-0218','媒体会话状态校验','播放控制','P1','完整','最近通过')]},
+      {id:'z-unmapped',name:'test_open_login_qr_readonly',path:'testcase/kuwo/test_04_account.py',mapped:0,collect:'ok',last:'none',reason:'Markdown 覆盖矩阵未提供 Excel 编号。',maps:[]}
+    ]},
+    {id:'jdo-play',name:'test_kuwo_play',file:'framework/testcases/kuwo/test_kuwo_play.py',source:'仓库脚本',framework:'JDO',app:'酷我音乐',version:'仓库当前',hash:'本地文件',adapter:'jdo_framework · @pytest.mark.case',nodesTotal:1,nodesMapped:0,funcCount:0,issues:1,status:'warning',collect:'可收集',collectedAt:'启动时扫描',latest:{text:'待执行',state:'none',brand:'—',time:'—',mode:'—'},nodes:[{id:'j-play',name:'test_kuwo_play_pause',path:'testcases/kuwo/test_kuwo_play.py',mapped:0,collect:'ok',last:'none',reason:'标记 KW-PLAY-008 不在当前官方 KW-0001 编号体系中；可执行，但不计官方覆盖。',legacy:'KW-PLAY-008',maps:[]}]},
+    {id:'jdo-search',name:'test_kuwo_search',file:'framework/testcases/kuwo/test_kuwo_search.py',source:'仓库脚本',framework:'JDO',app:'酷我音乐',version:'仓库当前',hash:'本地文件',adapter:'jdo_framework · @pytest.mark.case',nodesTotal:1,nodesMapped:0,funcCount:0,issues:1,status:'warning',collect:'可收集',collectedAt:'启动时扫描',latest:{text:'待执行',state:'none',brand:'—',time:'—',mode:'—'},nodes:[{id:'j-search',name:'test_kuwo_search_play',path:'testcases/kuwo/test_kuwo_search.py',mapped:0,collect:'ok',last:'none',reason:'标记 KW-SRCH-002 不在当前官方编号体系中。',legacy:'KW-SRCH-002',maps:[]}]},
+    {id:'jdo-switch',name:'test_kuwo_switch',file:'framework/testcases/kuwo/test_kuwo_switch.py',source:'仓库脚本',framework:'JDO',app:'酷我音乐',version:'仓库当前',hash:'本地文件',adapter:'jdo_framework · @pytest.mark.case',nodesTotal:1,nodesMapped:0,funcCount:0,issues:1,status:'warning',collect:'可收集',collectedAt:'启动时扫描',latest:{text:'待执行',state:'none',brand:'—',time:'—',mode:'—'},nodes:[{id:'j-switch',name:'test_kuwo_switch_next',path:'testcases/kuwo/test_kuwo_switch.py',mapped:0,collect:'ok',last:'none',reason:'标记 KW-PLAY-005 不在当前官方编号体系中。',legacy:'KW-PLAY-005',maps:[]}]}
+  ];
+
+  const state={tab:'packages',query:'',framework:'全部框架',source:'全部来源',status:'全部状态',issues:false,expanded:'media',selectedNode:{media:'m-home',zcode:'z-tabs','jdo-play':'j-play','jdo-search':'j-search','jdo-switch':'j-switch'},checked:new Set(),detailTab:{}};
+  let searchTimer=null;
+  const badge=(cls,text)=>`<span class="badge ${cls}">${text}</span>`;
+  const frameworkBadge=f=>badge('b-info',f);
+  const runBadge=l=>l.state==='fail'?badge('b-fail',l.text):l.state==='ok'?badge('b-ok',l.text):badge('b-mut',l.text);
+  const coverageBadge=s=>s==='部分'?badge('b-run','部分'):s==='XFail'?badge('b-fail','XFail'):badge('b-ok','完整');
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  function phead(){return `<div class="phead"><div><div class="ptitle">自动化资产</div><div class="psub">把脚本包、真实 pytest 节点和官方功能用例映射分层展示</div></div><div style="display:flex;gap:8px;"><button class="gbtn" data-action="template"><i class="ti ti-package" style="vertical-align:-2px"></i> 建议框架模板</button><button class="gbtn" data-action="collect-all"><i class="ti ti-refresh" style="vertical-align:-2px"></i> 刷新收集</button><button class="pbtn" data-action="upload"><i class="ti ti-upload" style="vertical-align:-2px"></i> 上传脚本包</button></div></div>`}
+  function metrics(){return `<div style="display:grid;grid-template-columns:repeat(5,minmax(112px,1fr));gap:9px;margin-bottom:12px;">
+    <div class="mcard metric-click" data-metric="assets"><div class="mlab">脚本资产</div><div class="mnum">5</div><div class="num-sub">2 上传包 · 3 仓库脚本</div></div>
+    <div class="mcard metric-click" data-metric="nodes"><div class="mlab">pytest 节点</div><div class="mnum">61</div><div class="num-sub">真实 collect 数</div></div>
+    <div class="mcard metric-click" data-metric="mapped"><div class="mlab">有效映射节点</div><div class="mnum" style="color:var(--color-text-info);">45</div><div class="num-sub">33 Media · 12 Zcode</div></div>
+    <div class="mcard metric-click" data-metric="functions"><div class="mlab">官方功能用例</div><div class="mnum" style="color:var(--color-text-success);">83</div><div class="num-sub">跨脚本包去重</div></div>
+    <div class="mcard metric-click" data-metric="issues"><div class="mlab">待处理节点</div><div class="mnum" style="color:var(--color-text-warning);">16</div><div class="num-sub">未映射 13 · 旧编号 3</div></div>
+  </div>`}
+  function tabs(){return `<div class="proto-tabs"><button class="proto-tab${state.tab==='packages'?' active':''}" data-tab="packages">脚本包 <span class="sub">5</span></button><button class="proto-tab${state.tab==='nodes'?' active':''}" data-tab="nodes">自动化用例 <span class="sub">61</span></button><button class="proto-tab${state.tab==='mappings'?' active':''}" data-tab="mappings">功能映射 <span class="sub">98 关系</span></button></div>`}
+  function toolbar(){return `<div class="toolbar"><div class="toolbar-left"><div class="searchbox"><i class="ti ti-search"></i><input id="q" class="ctl" value="${esc(state.query)}" placeholder="搜索包名 / nodeid / 功能编号"></div><select id="framework" class="ctl"><option>全部框架</option>${['Media','Zcode','JDO'].map(x=>`<option${state.framework===x?' selected':''}>${x}</option>`).join('')}</select><select id="source" class="ctl"><option>全部来源</option>${['上传包','仓库脚本'].map(x=>`<option${state.source===x?' selected':''}>${x}</option>`).join('')}</select><select id="status" class="ctl"><option>全部状态</option><option${state.status==='可执行'?' selected':''}>可执行</option><option${state.status==='待处理'?' selected':''}>待处理</option><option${state.status==='最近失败'?' selected':''}>最近失败</option></select><label class="sub" style="display:flex;align-items:center;gap:5px;"><input id="issues" type="checkbox"${state.issues?' checked':''}> 只看待处理</label></div><div class="toolbar-right"><button class="gbtn" data-action="clear-filter">清空筛选</button>${state.tab==='nodes'?`<button class="pbtn" data-action="run-checked"${state.checked.size?'':' disabled'}>执行所选 (${state.checked.size})</button>`:''}</div></div>`}
+
+  function matchesAsset(a){
+    const hay=[a.name,a.file,a.framework,a.app,...a.nodes.flatMap(n=>[n.name,n.path,n.legacy||'',...n.maps.map(m=>m.id)])].join(' ').toLowerCase();
+    if(state.query&&!hay.includes(state.query.toLowerCase()))return false;
+    if(state.framework!=='全部框架'&&a.framework!==state.framework)return false;
+    if(state.source!=='全部来源'&&a.source!==state.source)return false;
+    if(state.issues&&!a.issues)return false;
+    if(state.status==='可执行'&&a.status!=='runnable')return false;
+    if(state.status==='待处理'&&!a.issues)return false;
+    if(state.status==='最近失败'&&a.latest.state!=='fail')return false;
+    return true;
+  }
+  function packageRows(){
+    const visible=assets.filter(matchesAsset);
+    if(!visible.length)return `<div class="empty"><i class="ti ti-search-off" style="font-size:22px;display:block;margin-bottom:6px;"></i>没有匹配的自动化资产</div>`;
+    return `<table class="tbl"><thead><tr><th>脚本资产 / 实际执行产物</th><th>框架 / App</th><th>pytest 节点</th><th>官方功能用例</th><th>收集状态</th><th>最近记录</th><th style="text-align:right;">操作</th></tr></thead><tbody>${visible.map(a=>packageRow(a)).join('')}</tbody></table><div class="proto-foot"><span>pytest 节点、映射关系、官方功能用例是三个独立口径</span><span>原型数据基于当前仓库与上传包</span></div>`;
+  }
+  function packageRow(a){
+    const open=state.expanded===a.id;
+    const status=a.status==='warning'?badge('b-run','映射异常'):badge('b-ok',a.collect);
+    const func=a.funcCount?`<span class="num-main">${a.funcCount}</span><div class="num-sub">有效去重${a.id==='zcode'?' · 新增覆盖 0':''}</div>`:`<span class="num-main">0</span><div class="num-sub" style="color:var(--color-text-warning);">旧编号 ${a.issues}</div>`;
+    return `<tr class="asset-row hov" data-action="toggle-asset" data-id="${a.id}"><td style="max-width:315px;"><div class="asset-main"><i class="ti ti-chevron-right" style="color:var(--color-text-tertiary);transform:${open?'rotate(90deg)':'none'};transition:transform .15s"></i>${a.name}</div><div class="asset-sub" title="${esc(a.file)}">${a.source} · ${a.file} · ${a.version}</div></td><td>${frameworkBadge(a.framework)}<div class="num-sub">${a.app}</div></td><td><span class="lnk num-main" data-action="show-asset-nodes" data-id="${a.id}">${a.nodesTotal}</span><div class="num-sub">有效映射 ${a.nodesMapped}${a.issues?` · 待处理 ${a.issues}`:''}</div></td><td>${func}</td><td>${status}<div class="num-sub">${a.collectedAt}</div></td><td>${runBadge(a.latest)}<div class="num-sub">${a.latest.brand} · ${a.latest.time}<br>${a.latest.mode}</div></td><td style="text-align:right;white-space:nowrap;"><span class="lnk" data-action="run-asset" data-id="${a.id}" style="margin-right:10px;">执行 ›</span><button class="iconbtn" data-action="download" data-id="${a.id}" title="下载实际产物"><i class="ti ti-download"></i></button></td></tr>${open?`<tr><td colspan="7" style="padding:5px 7px 11px;">${packageDetail(a)}</td></tr>`:''}`;
+  }
+  function packageDetail(a){
+    const selected=a.nodes.find(n=>n.id===state.selectedNode[a.id])||a.nodes[0];
+    const checked=[...state.checked].filter(x=>x.startsWith(a.id+':')).length;
+    return `<div class="detail-shell"><div class="detail-meta"><div><div style="font-size:12.5px;color:var(--color-text-primary);font-weight:500;">${a.file}</div><div class="sub" style="margin-top:4px;">${a.adapter} · SHA ${a.hash} · 最近收集 ${a.collectedAt}</div></div><div style="display:flex;gap:7px;align-items:center;">${a.issues?badge('b-run',`待处理 ${a.issues}`):badge('b-ok','映射正常')}<button class="gbtn" data-action="collect-one" data-id="${a.id}"><i class="ti ti-refresh" style="vertical-align:-2px"></i> 重新收集</button><button class="pbtn" data-action="run-asset" data-id="${a.id}">执行已映射 ${a.nodesMapped} 项</button></div></div>${a.status==='warning'?`<div class="warning"><i class="ti ti-alert-triangle" style="vertical-align:-2px"></i> 这些仓库测试可执行，但旧编号不在官方用例库中，执行结果暂不计入官方覆盖。</div>`:''}<div class="detail-grid"><div class="pane"><div class="pane-head"><span>自动化用例 · 展示关键节点 / 共 ${a.nodesTotal}</span><span>${checked?`已选 ${checked}`:'点击节点查看映射'}</span></div><div class="node-list">${a.nodes.map(n=>nodeItem(a,n,selected.id===n.id)).join('')}<div class="sub" style="padding:7px 8px;">原型仅展开关键样例；正式页面展示全部 collect 节点。</div></div></div><div class="pane"><div class="pane-head"><span>功能用例映射</span><span>${selected.mapped?`1 个 pytest 节点 → ${selected.mapped} 条功能用例`:'未建立有效映射'}</span></div>${nodeDetail(a,selected)}</div></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;"><button class="gbtn" data-action="inspect-file" data-id="${a.id}">版本与文件</button><button class="pbtn" data-action="run-checked-asset" data-id="${a.id}"${checked?'':' disabled'}>执行所选 (${checked})</button></div></div>`;
+  }
+  function nodeItem(a,n,active){
+    const key=a.id+':'+n.id;
+    const mapped=n.mapped?badge('b-info',`映射 ${n.mapped}`):badge(n.legacy?'b-run':'b-mut',n.legacy?'编号失效':'未映射');
+    const last=n.last==='ok'?badge('b-ok','最近通过'):n.last==='fail'?badge('b-fail','最近失败'):n.last==='skip'?badge('b-run','跳过'):badge('b-mut','未执行');
+    return `<div class="node-item${active?' active':''}" data-action="select-node" data-asset="${a.id}" data-node="${n.id}" title="${esc(n.path+'::'+n.name)}"><input type="checkbox" data-action="check-node" data-key="${key}"${state.checked.has(key)?' checked':''}><div class="node-body"><div class="node-name">${n.name}</div><div class="node-path">${n.path}</div></div><div class="node-side">${mapped}<div style="margin-top:4px;">${last}</div></div></div>`;
+  }
+  function nodeDetail(a,n){
+    const rows=n.maps.length?n.maps.map(m=>`<tr><td><span class="lnk" data-action="show-chain" data-asset="${a.id}" data-node="${n.id}" data-case="${m.id}">${m.id}</span></td><td>${m.title}<div class="num-sub">${m.module}</div></td><td>${m.priority}</td><td>${coverageBadge(m.coverage)}</td><td class="sub">${m.last}</td></tr>`).join(''):`<tr><td colspan="5"><div class="empty" style="padding:18px 8px;"><i class="ti ti-unlink" style="font-size:20px;display:block;margin-bottom:5px;"></i>${n.reason||'没有找到官方功能用例映射'}${n.legacy?`<div style="margin-top:7px;">旧编号：${badge('b-run',n.legacy)}</div>`:''}</div></td></tr>`;
+    return `<div class="node-detail"><div class="nodeid-full">${a.file}<br><span style="color:var(--color-text-info);">${n.path}::${n.name}</span></div><div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px;">${badge('b-ok','pytest 可收集')}${n.mapped?badge('b-info',`${n.mapped} 条有效映射`):badge('b-mut','0 条有效映射')}${n.legacy?badge('b-run','不计官方覆盖'):''}</div><table class="mapping-table"><thead><tr><th>功能编号</th><th>标题 / 模块</th><th>优先级</th><th>覆盖</th><th>最近验证</th></tr></thead><tbody>${rows}</tbody></table>${n.mapped?`<div style="display:flex;justify-content:flex-end;margin-top:9px;"><button class="pbtn" data-action="run-node" data-asset="${a.id}" data-node="${n.id}">执行此 pytest 节点</button></div>`:''}</div>`;
+  }
+
+  function flatNodes(){
+    const rows=[];
+    assets.filter(matchesAsset).forEach(a=>a.nodes.forEach(n=>{
+      const hay=(a.name+' '+n.name+' '+n.path+' '+n.maps.map(m=>m.id).join(' ')).toLowerCase();
+      if(state.query&&!hay.includes(state.query.toLowerCase()))return;
+      if(state.issues&&!(!n.mapped||n.legacy))return;
+      rows.push({a,n});
+    }));
+    if(!rows.length)return `<div class="empty">没有匹配的自动化用例</div>`;
+    return `<div class="hint"><i class="ti ti-info-circle" style="vertical-align:-2px;color:var(--color-text-info)"></i> 表格展示真实 pytest node。Media 共收集 40 个、Zcode 18 个、自研 3 个；原型仅列出关键交互样例。</div><table class="tbl"><thead><tr><th style="width:28px;"></th><th>pytest nodeid</th><th>所属资产</th><th>框架</th><th>功能映射</th><th>最近结果</th><th style="text-align:right;">操作</th></tr></thead><tbody>${rows.map(({a,n})=>{const key=a.id+':'+n.id;return `<tr class="hov"><td><input type="checkbox" data-action="check-node-flat" data-key="${key}"${state.checked.has(key)?' checked':''}></td><td style="max-width:390px;"><div class="node-name" title="${esc(n.path+'::'+n.name)}">${n.path}::${n.name}</div><div class="num-sub">${n.collect==='ok'?'pytest collect 通过':'收集失败'}</div></td><td>${a.name}<div class="num-sub">${a.file}</div></td><td>${frameworkBadge(a.framework)}</td><td>${n.mapped?badge('b-info',`${n.mapped} 条功能用例`):badge(n.legacy?'b-run':'b-mut',n.legacy?'编号失效':'未映射')}</td><td>${n.last==='ok'?badge('b-ok','通过'):n.last==='fail'?badge('b-fail','失败'):n.last==='skip'?badge('b-run','跳过'):badge('b-mut','未执行')}</td><td style="text-align:right;white-space:nowrap;"><span class="lnk" data-action="inspect-node" data-asset="${a.id}" data-node="${n.id}" style="margin-right:10px;">查看链路</span><span class="lnk" data-action="run-node" data-asset="${a.id}" data-node="${n.id}">执行 ›</span></td></tr>`}).join('')}</tbody></table><div class="proto-foot"><span>已展示 ${rows.length} 个关键节点 · 完整实现加载全部 61 个</span><span>勾选后可发起精确 nodeid 执行</span></div>`;
+  }
+  function flatMappings(){
+    const seen=new Set();const rows=[];
+    assets.filter(matchesAsset).forEach(a=>a.nodes.forEach(n=>{
+      n.maps.forEach(m=>{const key=a.id+':'+n.id+':'+m.id;if(seen.has(key))return;seen.add(key);const hay=(m.id+' '+m.title+' '+n.name+' '+a.name).toLowerCase();if(state.query&&!hay.includes(state.query.toLowerCase()))return;rows.push({a,n,m})});
+      if(!n.maps.length&&(n.legacy||state.issues))rows.push({a,n,m:{id:n.legacy||'—',title:n.reason||'未建立功能用例映射',module:'—',priority:'—',coverage:'失效',last:'未验证'}})
+    }));
+    return `<div class="hint"><i class="ti ti-route" style="vertical-align:-2px;color:var(--color-text-info)"></i> 当前共有 98 条原始映射关系；与官方用例表有效关联且跨包去重后为 83 条。Zcode 的 12 条均与 Media 重复。</div><table class="tbl"><thead><tr><th>官方功能用例</th><th>标题 / 模块</th><th>覆盖状态</th><th>自动化节点</th><th>脚本资产</th><th>映射来源</th><th>最近验证</th></tr></thead><tbody>${rows.map(({a,n,m})=>`<tr class="hov"><td><span class="lnk" data-action="show-chain" data-asset="${a.id}" data-node="${n.id}" data-case="${m.id}">${m.id}</span></td><td>${m.title}<div class="num-sub">${m.module} · ${m.priority}</div></td><td>${m.coverage==='失效'?badge('b-run','编号失效'):coverageBadge(m.coverage)}</td><td style="max-width:280px;"><div class="node-name" title="${esc(n.path+'::'+n.name)}">${n.name}</div><div class="node-path">${n.path}</div></td><td>${a.name}</td><td class="sub">${a.framework==='Media'?'CSV':a.framework==='Zcode'?'Markdown':'@pytest.mark.case'}</td><td class="sub">${m.last}</td></tr>`).join('')}</tbody></table><div class="proto-foot"><span>原型仅展示关键关系样例</span><span>点击功能编号查看完整追溯链路</span></div>`;
+  }
+
+  function render(){
+    content.innerHTML=phead()+metrics()+`<div class="hint"><b style="color:var(--color-text-primary);">口径说明：</b>61 是 pytest 实际收集节点；45 是已关联官方编号的节点；83 是跨脚本包去重后的官方功能用例。一个 pytest 节点可以映射多条功能用例。</div>`+tabs()+toolbar()+(state.tab==='packages'?packageRows():state.tab==='nodes'?flatNodes():flatMappings());
+    bindControls();
+  }
+  function bindControls(){
+    const q=document.getElementById('q'); if(q){q.addEventListener('input',e=>{state.query=e.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>render(),180)});q.addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(searchTimer);render()}})}
+    ['framework','source','status'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('change',e=>{state[id]=e.target.value;render()})});
+    const issues=document.getElementById('issues');if(issues)issues.addEventListener('change',e=>{state.issues=e.target.checked;render()});
+  }
+
+  content.addEventListener('click',e=>{
+    const el=e.target.closest('[data-action],[data-tab],[data-metric]');if(!el)return;
+    if(el.dataset.tab){state.tab=el.dataset.tab;render();return}
+    if(el.dataset.metric){metricAction(el.dataset.metric);return}
+    const action=el.dataset.action;
+    if(action==='toggle-asset'){if(e.target.closest('button,.lnk,input'))return;state.expanded=state.expanded===el.dataset.id?'':el.dataset.id;render()}
+    if(action==='select-node'){if(e.target.matches('input'))return;state.selectedNode[el.dataset.asset]=el.dataset.node;render()}
+    if(action==='check-node'||action==='check-node-flat'){e.stopPropagation();toggleChecked(el.dataset.key,el.checked)}
+    if(action==='clear-filter'){Object.assign(state,{query:'',framework:'全部框架',source:'全部来源',status:'全部状态',issues:false});render()}
+    if(action==='show-asset-nodes'){e.stopPropagation();state.tab='nodes';state.query=assets.find(a=>a.id===el.dataset.id).name;render()}
+    if(action==='run-asset'){e.stopPropagation();openRun([el.dataset.id],[])}
+    if(action==='run-node'){e.stopPropagation();openRun([el.dataset.asset],[el.dataset.asset+':'+el.dataset.node])}
+    if(action==='run-checked'||action==='run-checked-asset'){e.stopPropagation();openChecked(el.dataset.id)}
+    if(action==='download'){e.stopPropagation();toast('原型反馈：已定位实际执行产物 '+assets.find(a=>a.id===el.dataset.id).file)}
+    if(action==='collect-one'){e.stopPropagation();collectOne(el)}
+    if(action==='collect-all'){collectAll(el)}
+    if(action==='template'){openTemplateCurrent()}
+    if(action==='upload'){openUpload()}
+    if(action==='inspect-file'){e.stopPropagation();openFile(el.dataset.id)}
+    if(action==='inspect-node'){openNode(el.dataset.asset,el.dataset.node)}
+    if(action==='show-chain'){openChain(el.dataset.asset,el.dataset.node,el.dataset.case)}
+  });
+  function toggleChecked(key,on){on?state.checked.add(key):state.checked.delete(key);render()}
+  function openChecked(assetOnly){const keys=[...state.checked].filter(k=>!assetOnly||k.startsWith(assetOnly+':'));if(!keys.length){toast('请先勾选自动化用例');return}openRun([...new Set(keys.map(k=>k.split(':')[0]))],keys)}
+  function metricAction(k){if(k==='issues'){state.issues=true;state.status='待处理';state.tab='nodes'}else if(k==='functions'){state.tab='mappings';state.issues=false}else if(k==='nodes'||k==='mapped'){state.tab='nodes';state.issues=k==='nodes'?false:false}else{state.tab='packages'}render()}
+
+  function modal(html,width=460){const ov=document.createElement('div');ov.style.cssText='position:absolute;inset:0;background:rgba(0,0,0,.52);display:flex;align-items:center;justify-content:center;z-index:80;padding:14px;';ov.innerHTML=`<div class="modal-card" style="background:var(--color-background-primary);border:.5px solid var(--color-border-secondary);border-radius:var(--border-radius-lg);width:${width}px;max-width:100%;max-height:100%;overflow:auto;padding:16px 18px;">${html}</div>`;document.getElementById('frame').appendChild(ov);ov.addEventListener('click',e=>{if(e.target===ov||e.target.closest('[data-close]'))ov.remove()});return ov}
+  function modalHead(title){return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:13px;"><span style="font-weight:500;font-size:15px;color:var(--color-text-primary);">${title}</span><button class="iconbtn" data-close><i class="ti ti-x"></i></button></div>`}
+  function openRun(assetIds,keys){
+    const list=assetIds.map(id=>assets.find(a=>a.id===id));
+    const selected=keys.length?keys.length:list.reduce((n,a)=>n+(a.framework==='JDO'?a.nodesTotal:a.nodesMapped),0);
+    const funcs=keys.length?[...new Set(keys.flatMap(k=>{const [aid,nid]=k.split(':');return (assets.find(a=>a.id===aid).nodes.find(n=>n.id===nid)||{maps:[]}).maps.map(m=>m.id)}))].length:[...new Set(list.flatMap(a=>a.nodes.flatMap(n=>n.maps.map(m=>m.id))))].length;
+    const ov=modal(modalHead('执行确认')+`<div class="hint"><b style="color:var(--color-text-primary);">本次实际执行：</b>${list.map(a=>a.file).join('、')}</div><table class="mapping-table" style="margin-bottom:12px;"><tbody><tr><th>脚本资产</th><td>${list.map(a=>a.name).join('、')}</td></tr><tr><th>框架适配器</th><td>${list.map(a=>a.adapter).join('<br>')}</td></tr><tr><th>版本 / 哈希</th><td>${list.map(a=>`${a.version} · ${a.hash}`).join('<br>')}</td></tr><tr><th>pytest 节点</th><td><b>${selected}</b> 个${keys.length?'（精确选择）':'（默认执行有效映射节点）'}</td></tr><tr><th>功能用例</th><td><b>${funcs}</b> 条（去重后结果关联）</td></tr></tbody></table>${list.some(a=>a.status==='warning')?'<div class="warning">包含可执行但编号失效的 JDO 测试，结果不会计入官方覆盖。</div>':''}<div class="mdlab">执行模式</div><select id="runMode" class="ctl" style="width:100%;margin:5px 0 11px;"><option>真机执行（正式报告）</option><option>演示模式（不计正式指标）</option></select><div class="mdlab">目标设备</div><div style="border:.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:8px 10px;margin:5px 0 14px;"><label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--color-text-primary);"><input type="radio" name="device" checked> 奥迪 · 192.0.2.32:5555 ${badge('b-ok','真机可用')}</label><label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--color-text-tertiary);margin-top:7px;"><input type="radio" name="device" disabled> 保时捷 ${badge('b-mut','未接入真机配置')}</label></div><div style="display:flex;justify-content:flex-end;gap:8px;"><button class="gbtn" data-close>取消</button><button id="confirmRun" class="pbtn"><i class="ti ti-player-play" style="vertical-align:-2px"></i> 确认执行</button></div>`,520);
+    ov.querySelector('#confirmRun').addEventListener('click',()=>{const mode=ov.querySelector('#runMode').value;ov.remove();toast(`原型反馈：已创建${mode.startsWith('真机')?'真机':'演示'}任务 · ${selected} 个 pytest 节点`)})
+  }
+  function collectOne(btn){const old=btn.innerHTML;btn.disabled=true;btn.innerHTML='<i class="ti ti-loader"></i> 收集中…';setTimeout(()=>{btn.disabled=false;btn.innerHTML=old;toast('pytest collect 完成 · 节点与映射已刷新')},850)}
+  function collectAll(btn){const old=btn.innerHTML;btn.disabled=true;btn.innerHTML='<i class="ti ti-loader"></i> 正在收集 5 个资产…';setTimeout(()=>{btn.disabled=false;btn.innerHTML=old;toast('收集完成 · 61 个 pytest 节点 · 16 个待处理')},1000)}
+  function openFile(id){const a=assets.find(x=>x.id===id);modal(modalHead('版本与实际执行产物')+`<table class="mapping-table"><tbody><tr><th>资产</th><td>${a.name}</td></tr><tr><th>实际文件</th><td style="font-family:var(--font-mono);word-break:break-all;">${a.file}</td></tr><tr><th>来源</th><td>${a.source}</td></tr><tr><th>版本</th><td>${a.version}</td></tr><tr><th>SHA</th><td>${a.hash}</td></tr><tr><th>适配器</th><td>${a.adapter}</td></tr><tr><th>最近收集</th><td>${a.collectedAt} · ${a.nodesTotal} 节点</td></tr></tbody></table><div style="display:flex;justify-content:flex-end;margin-top:13px;"><button class="pbtn" data-close>知道了</button></div>`) }
+  function openTemplate(){
+    const templateFiles=[
+      {path:'framework/使用说明.md',content:'# JDO 测试框架\n\n1. 安装依赖：pip install -r requirements.txt\n2. 连接台架：adb connect <ip:5555>\n3. 设置环境变量 JDO_DEVICE\n4. 运行：python -m pytest testcases/kuwo -v\n\n脚本必须遵守 Page Object、case 标记和用例归位约定。'},
+      {path:'framework/requirements.txt',content:'pytest>=8.0\nuiautomator2>=3.0\nadbutils>=2.0\npytest-json-report>=1.5\nallure-pytest>=2.13\npytest-xdist>=3.5'},
+      {path:'framework/pytest.ini',content:'[pytest]\ntestpaths = testcases\npython_files = test_*.py\n\nmarkers =\n    case(id): 关联功能用例编号'},
+      {path:'framework/conftest.py',content:'"""设备注入、case 过滤、进度上报和失败现场采集。"""\n\n@pytest.fixture(scope="session")\ndef device():\n    return get_device()\n\n@pytest.fixture()\ndef kuwo(device):\n    adb_helper.am_start(device.serial, settings.ACTIVITIES["kuwo"])\n    return device'},
+      {path:'framework/config/settings.py',content:'DEFAULT_DEVICE = os.environ.get("JDO_DEVICE", "192.0.2.32:5555")\nMEDIA_PKG = "com.jidouauto.media"\nACTIVITIES = {\n    "kuwo": f"{MEDIA_PKG}/.ui.kuwo.main.KuwoMainActivity",\n}'},
+      {path:'framework/core/device.py',content:'def get_device(addr=None):\n    addr = addr or settings.DEFAULT_DEVICE\n    if ":" in addr:\n        _adb_connect(addr)\n    d = u2.connect(addr)\n    d.implicitly_wait(settings.WAIT_TIMEOUT)\n    return d'},
+      {path:'framework/core/adb_helper.py',content:'def am_start(serial, activity):\n    _shell(serial, f"am start -n {activity}")\n\ndef get_media_state(serial, pkg=settings.MEDIA_PKG):\n    """解析 dumpsys media_session 的真实播放状态。"""\n    ...'},
+      {path:'framework/core/base_page.py',content:'class BasePage:\n    def wait(self, timeout=settings.WAIT_TIMEOUT, **selector):\n        el = self.d(**selector)\n        assert el.wait(timeout=timeout)\n        return el\n\n    def media_state(self):\n        return adb_helper.get_media_state(self.d.serial)'},
+      {path:'framework/pages/kuwo/base.py',content:'class KuwoBase(BasePage):\n    def launch(self):\n        adb_helper.am_start(self.d.serial, settings.ACTIVITIES["kuwo"])\n\n    def ensure_home(self, max_back=4):\n        """每条用例开始前归位到酷我主页。"""\n        ...'},
+      {path:'framework/pages/kuwo/kuwo_player_page.py',content:'class KuwoPlayerPage(KuwoBase):\n    def play_pause(self): ...\n    def next_track(self): ...\n    def current_title(self): ...\n    def ensure_playing(self, keyword="周杰伦"): ...'},
+      {path:'framework/pages/kuwo/kuwo_search_page.py',content:'class KuwoSearchPage(KuwoBase):\n    def open(self): ...\n    def search(self, keyword): ...\n    def play_first_result(self): ...'},
+      {path:'framework/testcases/kuwo/test_kuwo_play.py',content:'@pytest.mark.case("KW-PLAY-008")\ndef test_kuwo_play_pause(kuwo):\n    page = KuwoPlayerPage(kuwo)\n    page.ensure_home()\n    page.ensure_playing()\n    assert page.media_state()["state"] == "PLAYING"'},
+      {path:'framework/testcases/kuwo/test_kuwo_search.py',content:'@pytest.mark.case("KW-SRCH-002")\ndef test_kuwo_search_play(kuwo):\n    page = KuwoSearchPage(kuwo)\n    page.open()\n    page.search("周杰伦")\n    page.play_first_result()'},
+      {path:'framework/testcases/kuwo/test_kuwo_switch.py',content:'@pytest.mark.case("KW-PLAY-005")\ndef test_kuwo_switch_next(kuwo):\n    page = KuwoPlayerPage(kuwo)\n    page.ensure_home()\n    page.ensure_playing()\n    page.next_track()'},
+      {path:'framework/mappings/README.md',content:'# mappings/\n\n维护“pytest 自动化节点 ↔ 官方功能用例编号”的映射说明。\n\n- case_id：官方功能用例编号，如 KW-0001\n- nodeid：pytest --collect-only 得到的真实节点\n- coverage：完整 / 部分 / XFail\n- status：有效 / 待确认 / 失效\n\n平台使用映射计算功能覆盖，并把节点执行结果关联回功能用例。'},
+      {path:'framework/mappings/official_case_map.csv',content:'case_id,nodeid,coverage,status\nKW-0001,testcases/kuwo/test_kuwo_play.py::test_kuwo_play_pause,完整,有效\nKW-0002,testcases/kuwo/test_kuwo_search.py::test_kuwo_search_play,完整,有效'}
+    ];
+    const tree=`
+      <div class="tplDir"><b><i class="ti ti-folder" style="color:var(--color-text-warning)"></i> framework/</b><div class="num-sub" style="margin-left:17px;">测试框架根目录</div></div>
+      <div style="margin-left:14px;"><b><i class="ti ti-folder"></i> config/</b><div class="num-sub" style="margin-left:17px;">设备地址、包名与 Activity</div>${tplFile(4,'settings.py',28)}</div>
+      <div style="margin-left:14px;"><b><i class="ti ti-folder"></i> core/</b><div class="num-sub" style="margin-left:17px;">平台组维护：设备、ADB、页面基类</div>${tplFile(5,'device.py',28)}${tplFile(6,'adb_helper.py',28)}${tplFile(7,'base_page.py',28)}</div>
+      <div style="margin-left:14px;"><b><i class="ti ti-folder"></i> pages/</b><div class="num-sub" style="margin-left:17px;">Page Object：定位与页面动作</div><div style="margin-left:14px;"><b><i class="ti ti-folder"></i> kuwo/</b>${tplFile(8,'base.py',28)}${tplFile(9,'kuwo_player_page.py',28)}${tplFile(10,'kuwo_search_page.py',28)}</div></div>
+      <div style="margin-left:14px;"><b><i class="ti ti-folder"></i> testcases/</b><div class="num-sub" style="margin-left:17px;">pytest 业务步骤与断言</div><div style="margin-left:14px;"><b><i class="ti ti-folder"></i> kuwo/</b>${tplFile(11,'test_kuwo_play.py',28)}${tplFile(12,'test_kuwo_search.py',28)}${tplFile(13,'test_kuwo_switch.py',28)}</div></div>
+      <div style="margin-left:14px;"><b><i class="ti ti-folder"></i> mappings/</b><div class="num-sub" style="margin-left:17px;color:var(--color-text-info);">pytest 节点与官方功能用例映射</div>${tplFile(14,'README.md',28)}${tplFile(15,'official_case_map.csv',28)}</div>
+      ${tplFile(3,'conftest.py',14)}${tplFile(2,'pytest.ini',14)}${tplFile(1,'requirements.txt',14)}${tplFile(0,'使用说明.md',14)}`;
+    const ov=modal(modalHead('建议框架模板 · 预览')+`
+      <div class="sub" style="margin-bottom:10px;">内容与当前项目 <code>framework/</code> 保持一致；仅增加 <code>mappings/</code>，用于解释和维护自动化节点与官方功能用例的关系。点击文件可预览内容。</div>
+      <div style="display:flex;gap:12px;">
+        <div style="width:47%;flex-shrink:0;max-height:360px;overflow:auto;border:.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:7px;font-size:11.5px;line-height:1.55;">${tree}</div>
+        <div style="flex:1;min-width:0;"><div id="tplName" class="sub" style="margin-bottom:5px;font-family:var(--font-mono);"></div><pre id="tplBody" style="margin:0;height:332px;overflow:auto;background:var(--color-background-tertiary);border:.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:10px 12px;font-family:var(--font-mono);font-size:11px;line-height:1.55;color:var(--color-text-primary);white-space:pre-wrap;"></pre></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;"><button class="gbtn" data-close>关闭</button><button id="downloadTemplate" class="pbtn"><i class="ti ti-download" style="vertical-align:-2px"></i> 下载建议框架模板 zip</button></div>`,680);
+    function tplFile(i,name,indent){return `<div class="tplItem" data-i="${i}" style="padding:3px 6px;margin-left:${indent}px;border-radius:6px;cursor:pointer;font-family:var(--font-mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><i class="ti ti-file-code" style="color:var(--color-text-tertiary)"></i> ${name}</div>`}
+    function showTemplateFile(i){
+      const f=templateFiles[i];
+      ov.querySelector('#tplName').textContent=f.path;
+      ov.querySelector('#tplBody').textContent=f.content;
+      ov.querySelectorAll('.tplItem').forEach(x=>x.style.background=(+x.dataset.i===i)?'var(--color-background-info)':'');
+    }
+    ov.querySelectorAll('.tplItem').forEach(x=>x.addEventListener('click',()=>showTemplateFile(+x.dataset.i)));
+    showTemplateFile(0);
+    ov.querySelector('#downloadTemplate').addEventListener('click',()=>toast('原型反馈：建议框架模板.zip 已准备下载'));
+  }
+  function openTemplateCurrent(){
+    const files=[
+      {path:'framework/config/__init__.py',size:0,content:''},
+      {path:'framework/config/settings.py',size:1155,content:'"""框架配置：设备地址、被测包名与各模块入口 Activity。"""\nimport os\n\nDEFAULT_DEVICE = os.environ.get("JDO_DEVICE", "192.0.2.32:5555")\nMEDIA_PKG = "com.jidouauto.media"\nACTIVITIES = {\n    "kuwo": f"{MEDIA_PKG}/.ui.kuwo.main.KuwoMainActivity",\n}\nWAIT_TIMEOUT = 10'},
+      {path:'framework/conftest.py',size:6006,content:'"""pytest 全局配置（平台组维护，脚本作者勿改）。\n\n设备 fixture、case 过滤、进度上报、失败截图与 UI 层级采集。\n"""\n\n@pytest.fixture(scope="session")\ndef device():\n    from core.device import get_device\n    return get_device()\n\n@pytest.fixture()\ndef kuwo(device):\n    adb_helper.am_start(device.serial, settings.ACTIVITIES["kuwo"])\n    return device'},
+      {path:'framework/core/__init__.py',size:0,content:''},
+      {path:'framework/core/adb_helper.py',size:2745,content:'"""ADB 系统级操作：拉起模块、媒体状态校验与 logcat。"""\n\ndef am_start(serial, activity):\n    _shell(serial, f"am start -n {activity}")\n\ndef get_media_state(serial, pkg=settings.MEDIA_PKG):\n    """读取 dumpsys media_session 的真实播放状态。"""\n    ...'},
+      {path:'framework/core/base_page.py',size:1391,content:'class BasePage:\n    """页面对象基类：显式等待、常用动作和媒体状态。"""\n\n    def wait(self, timeout=settings.WAIT_TIMEOUT, **selector):\n        el = self.d(**selector)\n        assert el.wait(timeout=timeout)\n        return el\n\n    def media_state(self):\n        return adb_helper.get_media_state(self.d.serial)'},
+      {path:'framework/core/device.py',size:1589,content:'"""设备连接层：网络 ADB 重连、adb root、清理残留 u2 服务。"""\n\ndef get_device(addr=None):\n    addr = addr or settings.DEFAULT_DEVICE\n    if ":" in addr:\n        _adb_connect(addr)\n    d = u2.connect(addr)\n    d.implicitly_wait(settings.WAIT_TIMEOUT)\n    return d'},
+      {path:'framework/pages/__init__.py',size:0,content:''},
+      {path:'framework/pages/kuwo/__init__.py',size:0,content:''},
+      {path:'framework/pages/kuwo/base.py',size:1772,content:'class KuwoBase(BasePage):\n    """酷我页面对象公共基类。"""\n\n    def launch(self):\n        adb_helper.am_start(self.d.serial, settings.ACTIVITIES["kuwo"])\n\n    def ensure_home(self, max_back=4):\n        """每条用例开始前归位到酷我主页。"""\n        ...'},
+      {path:'framework/pages/kuwo/kuwo_player_page.py',size:1456,content:'class KuwoPlayerPage(KuwoBase):\n    def play_pause(self): ...\n    def next_track(self): ...\n    def prev_track(self): ...\n    def current_title(self): ...\n    def ensure_playing(self, keyword="周杰伦"): ...'},
+      {path:'framework/pages/kuwo/kuwo_search_page.py',size:1244,content:'class KuwoSearchPage(KuwoBase):\n    def open(self): ...\n    def search(self, keyword): ...\n    def play_first_result(self): ...'},
+      {path:'framework/pytest.ini',size:245,content:'[pytest]\ntestpaths = testcases\npython_files = test_*.py\n\nmarkers =\n    case(id): 关联手工用例编号，平台覆盖率统计依据（必须标注）'},
+      {path:'framework/requirements.txt',size:353,content:'pytest>=8.0\nuiautomator2>=3.0\nadbutils>=2.0\npytest-json-report>=1.5\nallure-pytest>=2.13\npytest-xdist>=3.5'},
+      {path:'framework/testcases/__init__.py',size:0,content:''},
+      {path:'framework/testcases/kuwo/__init__.py',size:0,content:''},
+      {path:'framework/testcases/kuwo/test_kuwo_play.py',size:1227,content:'@pytest.mark.case("KW-PLAY-008")\ndef test_kuwo_play_pause(kuwo):\n    page = KuwoPlayerPage(kuwo)\n    page.ensure_home()\n    page.ensure_playing()\n    assert page.media_state()["state"] == "PLAYING"'},
+      {path:'framework/testcases/kuwo/test_kuwo_search.py',size:710,content:'@pytest.mark.case("KW-SRCH-002")\ndef test_kuwo_search_play(kuwo):\n    page = KuwoSearchPage(kuwo)\n    page.open()\n    page.search("周杰伦")\n    page.play_first_result()'},
+      {path:'framework/testcases/kuwo/test_kuwo_switch.py',size:900,content:'@pytest.mark.case("KW-PLAY-005")\ndef test_kuwo_switch_next(kuwo):\n    page = KuwoPlayerPage(kuwo)\n    page.ensure_home()\n    page.ensure_playing()\n    page.next_track()'},
+      {path:'framework/mappings/README.md',size:482,content:'# mappings/\n\n用于维护“pytest 自动化节点 ↔ 官方功能用例编号”的对应关系。\n\n- case_id：官方功能用例编号，例如 KW-0001\n- nodeid：pytest --collect-only 得到的真实节点\n- coverage：完整 / 部分 / XFail\n- status：有效 / 待确认 / 失效\n\n平台使用该映射计算功能覆盖率，并把节点执行结果回填到功能用例。'},
+      {path:'framework/mappings/official_case_map.csv',size:245,content:'case_id,nodeid,coverage,status\nKW-0001,testcases/kuwo/test_kuwo_play.py::test_kuwo_play_pause,完整,有效\nKW-0002,testcases/kuwo/test_kuwo_search.py::test_kuwo_search_play,完整,有效'},
+      {path:'framework/使用说明.md',size:605,content:'# JDO 测试框架脚手架\n\n1. 安装依赖：`pip install -r requirements.txt`（Python 3.10+，另需本机可用 adb）；\n2. 连接台架：`adb connect <ip:5555>`，设备地址用环境变量 `JDO_DEVICE` 指定；\n   ⚠ 台架重启后先 `adb root`（SELinux 会拦截自动化端口）；\n3. 跑样例：`cd framework && python -m pytest testcases/kuwo -v`；\n4. 从平台下载的脚本放进 `testcases/<模块>/`（文件名 test_ 开头）即可执行；\n5. 写新脚本请先读 `doc/脚本框架规范.md`：必须标 case、走 Page Object、先归位。'}
+    ];
+    const dirDescs={
+      'framework':'测试框架根目录（解压后整个文件夹放到工作目录）',
+      'framework/config':'框架配置：设备地址、被测包名与各模块入口 Activity',
+      'framework/core':'平台组维护的底座：设备连接 / adb 封装 / 页面基类（脚本作者勿改）',
+      'framework/pages':'页面对象层（Page Object）：元素定位与动作封装，脚本作者编写',
+      'framework/pages/kuwo':'酷我音乐页面对象',
+      'framework/testcases':'用例目录：脚本作者编写，文件名 test_ 开头',
+      'framework/testcases/kuwo':'酷我音乐用例（真机验证过的样板）',
+      'framework/mappings':'功能用例映射：维护 pytest nodeid 与官方功能用例编号的对应关系，供覆盖率统计与执行结果回填'
+    };
+    const childDirs={},childFiles={},allDirs=new Set();
+    files.forEach((f,i)=>{const parts=f.path.split('/');for(let d=1;d<parts.length;d++)allDirs.add(parts.slice(0,d).join('/'));const dir=parts.slice(0,-1).join('/');(childFiles[dir]=childFiles[dir]||[]).push(i)});
+    allDirs.forEach(d=>{const parent=d.includes('/')?d.split('/').slice(0,-1).join('/'):'';(childDirs[parent]=childDirs[parent]||[]).push(d)});
+    let listHtml='';
+    function fmtSize(n){if(n<1024)return `${n} B`;if(n<1024*1024)return `${(n/1024).toFixed(1)} KB`;return `${(n/1024/1024).toFixed(1)} MB`}
+    function walk(dir,depth){
+      const desc=dirDescs[dir]||'';
+      listHtml+=`<div style="padding:4px 6px 1px;margin-left:${depth*12}px;"><div style="font-size:12px;color:var(--color-text-primary);font-weight:500;"><i class="ti ti-folder" style="vertical-align:-2px;color:var(--color-text-warning);"></i> ${dir.split('/').pop()}/</div>${desc?`<div class="sub" style="font-size:10.5px;line-height:1.45;margin:1px 0 2px 17px;">${desc}</div>`:''}</div>`;
+      (childDirs[dir]||[]).sort().forEach(d=>walk(d,depth+1));
+      (childFiles[dir]||[]).forEach(i=>{const f=files[i];listHtml+=`<div class="scfItem" data-i="${i}" style="display:flex;justify-content:space-between;gap:8px;padding:3px 8px;margin-left:${(depth+1)*12}px;border-radius:6px;cursor:pointer;font-size:12px;"><span style="font-family:var(--font-mono);color:var(--color-text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><i class="ti ti-file-code" style="vertical-align:-2px;color:var(--color-text-tertiary);"></i> ${f.path.split('/').pop()}</span><span class="sub" style="flex-shrink:0;">${fmtSize(f.size)}</span></div>`});
+    }
+    walk('framework',0);
+    const ov=modal(modalHead('建议框架模板 · 预览')+`<div class="sub" style="margin-bottom:10px;">同事下载后配合此包即可本地执行脚本（解压 → 装依赖 → 放脚本进 testcases → pytest）。共 ${files.length} 个文件，点文件可预览内容；新增 mappings/ 用于维护自动化节点与官方功能用例的关系。</div><div style="display:flex;gap:12px;"><div style="width:47%;flex-shrink:0;max-height:340px;overflow:auto;border:.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:5px;">${listHtml}</div><div style="flex:1;min-width:0;"><div id="scfName" class="sub" style="margin-bottom:5px;font-family:var(--font-mono);"></div><pre id="scfBody" style="margin:0;max-height:312px;overflow:auto;background:var(--color-background-tertiary);border:.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:10px 12px;font-family:var(--font-mono);font-size:11.5px;line-height:1.55;color:var(--color-text-primary);white-space:pre;"></pre></div></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;"><button data-close class="gbtn">关闭</button><button id="scfDlCurrent" class="pbtn"><i class="ti ti-download" style="vertical-align:-2px;"></i> 下载建议框架模板 zip</button></div>`,620);
+    function showFile(i){const f=files[i];ov.querySelector('#scfName').textContent=f.path;ov.querySelector('#scfBody').textContent=f.content||'（空文件）';ov.querySelectorAll('.scfItem').forEach(x=>x.style.background=(+x.dataset.i===i)?'var(--color-background-info)':'')}
+    ov.querySelectorAll('.scfItem').forEach(x=>x.addEventListener('click',()=>showFile(+x.dataset.i)));
+    showFile(files.findIndex(f=>f.path.endsWith('使用说明.md')));
+    ov.querySelector('#scfDlCurrent').addEventListener('click',()=>toast('原型反馈：建议框架模板.zip 已准备下载'));
+  }
+  function openNode(aid,nid){const a=assets.find(x=>x.id===aid),n=a.nodes.find(x=>x.id===nid),ov=modal(modalHead('自动化用例详情')+nodeDetail(a,n)+`<div style="display:flex;justify-content:flex-end;margin-top:12px;"><button class="gbtn" data-close>关闭</button></div>`,620);const run=ov.querySelector('[data-action="run-node"]');if(run)run.addEventListener('click',()=>{ov.remove();openRun([aid],[aid+':'+nid])})}
+  function openChain(aid,nid,cid){const a=assets.find(x=>x.id===aid),n=a.nodes.find(x=>x.id===nid),m=n.maps.find(x=>x.id===cid),ov=modal(modalHead('功能用例追溯链路')+`<div style="display:flex;flex-direction:column;gap:8px;"><div class="card"><div class="mdlab">脚本资产</div><div style="font-size:13px;color:var(--color-text-primary);margin-top:4px;">${a.name}</div><div class="sub" style="margin-top:3px;">${a.file} · ${a.adapter}</div></div><div style="text-align:center;color:var(--color-text-tertiary);"><i class="ti ti-arrow-down"></i></div><div class="card"><div class="mdlab">pytest 节点</div><div class="nodeid-full" style="margin:5px 0 0;">${n.path}::${n.name}</div></div><div style="text-align:center;color:var(--color-text-tertiary);"><i class="ti ti-arrow-down"></i></div><div class="card"><div class="mdlab">官方功能用例</div><div style="font-size:13px;color:var(--color-text-primary);margin-top:4px;">${m?`${m.id} · ${m.title}`:cid}</div><div class="sub" style="margin-top:3px;">${m?`${m.module} · ${m.priority} · ${m.coverage}`:'官方库无匹配，当前关系失效'}</div></div></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:13px;"><button class="gbtn" data-close>关闭</button><button class="pbtn" id="chainRun">执行此节点</button></div>`,500);ov.querySelector('#chainRun').addEventListener('click',()=>{ov.remove();openRun([aid],[aid+':'+nid])})}
+  function openUpload(){
+    const ov=modal(modalHead('上传脚本包')+`
+      <div class="modal-steps">
+        <div class="modal-step active" id="us1">1 选择产物</div>
+        <div class="modal-step" id="us2">2 识别并收集</div>
+        <div class="modal-step" id="us3">3 映射预览</div>
+      </div>
+      <div id="uploadBody">
+        <div class="mdlab">脚本包 (.zip)</div>
+        <div id="fakeFile" style="border:1px dashed var(--color-border-secondary);border-radius:var(--border-radius-md);padding:18px;text-align:center;background:var(--color-background-tertiary);color:var(--color-text-secondary);margin:5px 0 12px;cursor:pointer;">
+          <i class="ti ti-cloud-upload" style="font-size:22px"></i><div style="font-size:12px;margin-top:5px;">点击选择示例包</div>
+        </div>
+        <div class="mdlab">资产名称</div>
+        <input id="upName" class="ctl" style="width:100%;margin:5px 0 12px;" value="酷我回归自动化 v2">
+        <div style="display:flex;gap:9px;">
+          <div style="flex:1"><div class="mdlab">关联 App</div><select class="ctl" style="width:100%;margin-top:5px;"><option>酷我音乐</option></select></div>
+          <div style="width:120px"><div class="mdlab">版本</div><input class="ctl" style="width:100%;margin-top:5px;" value="v2.0"></div>
+        </div>
+      </div>
+      <div id="uploadActions" style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="gbtn" data-close>取消</button><button id="parseBtn" class="pbtn" disabled>识别并预收集</button>
+      </div>`,560);
+    let selected=false;
+    ov.querySelector('#fakeFile').addEventListener('click',()=>{
+      selected=true;
+      ov.querySelector('#fakeFile').innerHTML='<i class="ti ti-file-zip" style="font-size:22px;color:var(--color-text-info)"></i><div style="font-size:12px;margin-top:5px;color:var(--color-text-primary);">kuwo-regression-v2.zip</div><div class="sub">12.8 MB · SHA 将在上传后生成</div>';
+      ov.querySelector('#parseBtn').disabled=false;
+    });
+    ov.querySelector('#parseBtn').addEventListener('click',()=>{
+      if(!selected)return;
+      ov.querySelector('#us1').classList.remove('active');
+      ov.querySelector('#us2').classList.add('active');
+      ov.querySelector('#uploadBody').innerHTML='<div style="text-align:center;padding:32px 10px;color:var(--color-text-secondary);"><i class="ti ti-loader" style="font-size:26px;color:var(--color-text-info)"></i><div style="margin-top:9px;font-size:12px;">正在识别框架并运行 pytest --collect-only…</div></div>';
+      ov.querySelector('#uploadActions').innerHTML='<button class="gbtn" data-close>取消</button><button class="pbtn" disabled>正在收集…</button>';
+      setTimeout(()=>{
+        ov.querySelector('#us2').classList.remove('active');
+        ov.querySelector('#us3').classList.add('active');
+        ov.querySelector('#uploadBody').innerHTML=`<div class="hint"><i class="ti ti-circle-check" style="color:var(--color-text-success);vertical-align:-2px"></i> 已识别为 Zcode(u2) · 收集成功</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;"><div class="mcard"><div class="mlab">pytest 节点</div><div class="mnum">21</div></div><div class="mcard"><div class="mlab">有效映射</div><div class="mnum">15</div></div><div class="mcard"><div class="mlab">待处理</div><div class="mnum" style="color:var(--color-text-warning);">6</div></div></div><table class="mapping-table"><thead><tr><th>节点</th><th>功能映射</th><th>状态</th></tr></thead><tbody><tr><td class="node-name">test_switch_tab[热门]</td><td>4 条</td><td>${badge('b-ok','可执行')}</td></tr><tr><td class="node-name">test_search_entry</td><td>3 条</td><td>${badge('b-ok','可执行')}</td></tr><tr><td class="node-name">test_debug_window</td><td>0 条</td><td>${badge('b-run','待映射')}</td></tr></tbody></table><div class="sub" style="margin-top:9px;">确认入库后才会成为可执行资产；未映射节点保留但不计官方覆盖。</div>`;
+        ov.querySelector('#uploadActions').innerHTML='<button class="gbtn" data-close>取消</button><button id="saveAsset" class="pbtn">确认入库</button>';
+        ov.querySelector('#saveAsset').addEventListener('click',()=>{ov.remove();toast('原型反馈：资产已入库，可在列表中查看 21 个 pytest 节点')});
+      },950);
+    });
+  }
+  function toast(msg){const t=document.createElement('div');t.textContent=msg;t.style.cssText='position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--color-text-primary);color:var(--color-background-primary);font-size:12px;padding:8px 15px;border-radius:var(--border-radius-md);z-index:100;opacity:0;transition:opacity .2s;box-shadow:0 2px 12px rgba(0,0,0,.3);';document.getElementById('frame').appendChild(t);requestAnimationFrame(()=>t.style.opacity='1');setTimeout(()=>{t.style.opacity='0';setTimeout(()=>t.remove(),220)},1800)}
+
+  document.addEventListener('click',e=>{
+    const nav=e.target.closest('[data-nav]');if(nav&&nav.dataset.nav!=='自动化资产')toast('交互原型聚焦“自动化资产”，其他模块沿用现有平台');
+    const theme=e.target.closest('[data-theme]');if(theme){const dark=theme.dataset.theme==='dark';Object.keys(DARK).forEach(k=>dark?app.style.setProperty(k,DARK[k]):app.style.removeProperty(k));document.getElementById('frame').style.background=dark?'#232e3d':'var(--color-background-primary)';document.getElementById('sidebar').style.background=dark?'#1b2431':'var(--color-background-secondary)';document.querySelectorAll('[data-theme]').forEach(b=>b.classList.toggle('active',b===theme))}
+  });
+  function tick(){const d=new Date(),p=n=>String(n).padStart(2,'0');document.getElementById('clock').textContent=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`};setInterval(tick,1000);tick();render();
+})();
+</script>
+</body>
+</html>

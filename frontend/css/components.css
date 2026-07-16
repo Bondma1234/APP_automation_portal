@@ -1,0 +1,112 @@
+/* 通用组件样式（原样迁移自原型，类名/数值勿改 —— 对齐原型观感的基准） */
+
+/* 侧边栏：分组标签 + 导航按钮 */
+.jdo .glab{font-size:11px;color:var(--color-text-tertiary);padding:10px 10px 4px;letter-spacing:0.04em;}
+.jdo .sbtn{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:7px 10px;border-radius:var(--border-radius-md);cursor:pointer;color:var(--color-text-secondary);border:none;background:transparent;text-align:left;width:100%;}
+.jdo .sbtn:hover{background:var(--color-background-secondary);color:var(--color-text-primary);}
+.jdo .sbtn.active{background:var(--color-background-info);color:var(--color-text-info);font-weight:500;}
+
+/* 主题切换小按钮 */
+.jdo .tbtn{font-size:11.5px;padding:4px 11px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:transparent;color:var(--color-text-secondary);cursor:pointer;}
+.jdo .tbtn.active{background:var(--color-background-info);color:var(--color-text-info);border-color:var(--color-border-info);}
+
+/* 页头（标题 + 副标题 + 右侧动作区） */
+.jdo .phead{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding-bottom:11px;margin-bottom:13px;border-bottom:0.5px solid var(--color-border-tertiary);}
+.jdo .ptitle{font-size:16px;font-weight:500;color:var(--color-text-primary);}
+.jdo .psub{font-size:12px;color:var(--color-text-secondary);margin-top:3px;}
+
+/* 数据表格 */
+.jdo .tbl{width:100%;border-collapse:collapse;font-size:12.5px;color:var(--color-text-primary);}
+.jdo .tbl th{text-align:left;font-weight:500;color:var(--color-text-secondary);padding:8px 7px;border-bottom:0.5px solid var(--color-border-tertiary);}
+.jdo .tbl td{padding:8px 7px;border-bottom:0.5px solid var(--color-border-tertiary);}
+.jdo .tbl tbody tr.hov:hover{background:var(--color-background-secondary);}
+
+/* 状态徽标：ok=通过 fail=失败 run=执行中 mut=中性 info=信息 */
+.jdo .badge{font-size:11px;padding:2px 8px;border-radius:var(--border-radius-md);white-space:nowrap;}
+.jdo .b-ok{background:var(--color-background-success);color:var(--color-text-success);}
+.jdo .b-fail{background:var(--color-background-danger);color:var(--color-text-danger);}
+.jdo .b-run{background:var(--color-background-warning);color:var(--color-text-warning);}
+.jdo .b-mut{background:var(--color-background-secondary);color:var(--color-text-secondary);border:0.5px solid var(--color-border-tertiary);}
+.jdo .b-info{background:var(--color-background-info);color:var(--color-text-info);}
+
+/* 卡片 / 指标卡 */
+.jdo .card{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:13px 15px;}
+.jdo .mcard{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:12px 13px;}
+.jdo .mlab{font-size:11px;color:var(--color-text-secondary);letter-spacing:0.04em;}
+.jdo .mnum{font-size:22px;font-weight:500;margin-top:6px;color:var(--color-text-primary);}
+
+/* 常用文字 / 链接 / 统计 chip */
+.jdo .sub{font-size:12px;color:var(--color-text-secondary);}
+.jdo .lnk{color:var(--color-text-info);cursor:pointer;}
+.jdo .mdlab{font-size:11px;color:var(--color-text-secondary);letter-spacing:0.03em;}
+.jdo .chip{background:var(--color-background-secondary);border-radius:7px;padding:5px 10px;font-size:11.5px;color:var(--color-text-secondary);}
+.jdo .chip b{font-weight:500;color:var(--color-text-primary);margin-left:3px;}
+
+/* 图标按钮 / 主按钮 / 次按钮 */
+.jdo .iconbtn{border:0.5px solid var(--color-border-secondary);background:transparent;border-radius:var(--border-radius-md);width:28px;height:26px;cursor:pointer;color:var(--color-text-secondary);font-size:14px;display:inline-flex;align-items:center;justify-content:center;padding:0;}
+.jdo .iconbtn:hover{background:var(--color-background-secondary);color:var(--color-text-primary);}
+.jdo input,.jdo select,.jdo textarea{background:var(--color-background-tertiary);color:var(--color-text-primary);border:0.5px solid var(--color-border-secondary);}
+.jdo .pbtn{background:var(--color-text-info);color:#fff;border:1px solid var(--color-text-info);font-weight:500;border-radius:var(--border-radius-md);padding:7px 13px;cursor:pointer;}
+.jdo .pbtn:hover{filter:brightness(1.08);}
+.jdo .pbtn:disabled{opacity:.55;cursor:not-allowed;}
+.jdo .gbtn{background:transparent;color:var(--color-text-secondary);border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);padding:7px 13px;cursor:pointer;}
+.jdo .gbtn:hover{background:var(--color-background-secondary);color:var(--color-text-primary);}
+.jdo .danger-btn{background:var(--color-text-danger);color:#fff;border:1px solid var(--color-text-danger);font-weight:500;border-radius:var(--border-radius-md);padding:7px 13px;cursor:pointer;}
+.jdo .danger-btn:hover{filter:brightness(1.08);}
+.jdo .danger-btn:disabled{opacity:.55;cursor:not-allowed;filter:none;}
+.jdo .exec-spin{display:inline-block;animation:jdo-exec-spin .8s linear infinite;}
+@keyframes jdo-exec-spin{to{transform:rotate(360deg);}}
+
+/* 滚动条：跟随主题的细滚动条（Windows 原生滚动条在深色界面过亮过宽） */
+.jdo ::-webkit-scrollbar{width:8px;height:8px;}
+.jdo ::-webkit-scrollbar-track{background:transparent;}
+.jdo ::-webkit-scrollbar-thumb{background:var(--color-border-secondary);border-radius:4px;}
+.jdo ::-webkit-scrollbar-thumb:hover{background:var(--color-text-tertiary);}
+.jdo *{scrollbar-width:thin;scrollbar-color:var(--color-border-secondary) transparent;}
+
+/* 开关（定时调度启停） */
+.jdo .sw{position:relative;width:34px;height:19px;border-radius:10px;background:var(--color-border-secondary);cursor:pointer;display:inline-block;vertical-align:middle;}
+.jdo .sw.on{background:var(--color-text-success);}
+.jdo .sw::after{content:'';position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;}
+.jdo .sw.on::after{left:17px;}
+
+/* 执行中心：真实设备、执行状态矩阵与环境上下文 */
+.jdo .exec-device-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:8px;}
+.jdo .exec-device-card{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:10px 12px;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);background:var(--color-background-primary);cursor:pointer;font-size:12px;}
+.jdo .exec-device-card:has(input:checked){border-color:var(--color-border-info);background:var(--color-background-info);}
+.jdo .exec-device-card.is-disabled{opacity:.62;cursor:not-allowed;}
+.jdo .exec-device-card input{margin-top:2px;}
+.jdo .exec-device-serial{display:block;margin-top:3px;font-family:var(--font-mono);font-size:11px;color:var(--color-text-secondary);overflow-wrap:anywhere;}
+.jdo .exec-device-context{display:block;margin-top:3px;font-size:10.5px;color:var(--color-text-tertiary);}
+.jdo .exec-progress-track{height:6px;background:var(--color-background-secondary);border-radius:3px;overflow:hidden;margin-bottom:7px;}
+.jdo .exec-progress-track #exBar{height:100%;width:0;background:var(--color-text-success);transition:width .25s;}
+.jdo .exec-progress-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--color-text-secondary);margin-bottom:8px;}
+.jdo .exec-state-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:var(--border-radius-md);font-size:10.5px;white-space:nowrap;}
+.jdo .exec-context{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:7px;background:var(--color-background-tertiary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:9px 11px;font-size:11.5px;}
+.jdo .exec-matrix{display:grid;gap:4px;font-size:11.5px;max-height:360px;overflow:auto;align-items:stretch;}
+.jdo .exec-matrix-head{text-align:center;color:var(--color-text-secondary);position:sticky;top:0;background:var(--color-background-primary);z-index:2;padding:3px;}
+.jdo .exec-matrix-head small{display:block;margin-top:2px;font-family:var(--font-mono);font-size:9.5px;color:var(--color-text-tertiary);}
+.jdo .exec-matrix-label{display:flex;align-items:center;color:var(--color-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:5px 4px;}
+.jdo .exec-matrix-cell{display:flex;align-items:center;justify-content:center;gap:4px;text-align:center;padding:6px 4px;border-radius:4px;background:var(--color-background-secondary);color:var(--color-text-tertiary);min-height:28px;}
+.jdo .exec-matrix-cell span{font-size:10.5px;}
+.jdo .exec-log{font-family:var(--font-mono);font-size:11.5px;line-height:1.7;background:var(--color-background-tertiary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:10px 12px;min-height:84px;max-height:230px;overflow:auto;color:var(--color-text-secondary);}
+
+@media (max-width:800px){
+  .jdo .exec-matrix{grid-template-columns:minmax(130px,1.2fr) repeat(var(--exec-columns,1),minmax(110px,1fr));}
+}
+
+/* 报告中心：节点、功能用例与环境三种口径 */
+.jdo .report-head-note{font-size:9.5px;font-weight:400;color:var(--color-text-tertiary);}
+.jdo .report-subline{max-width:180px;margin-top:2px;font-family:var(--font-mono);font-size:10px;color:var(--color-text-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.jdo .report-detail{background:var(--color-background-tertiary);border-radius:var(--border-radius-md);padding:11px 13px;}
+.jdo .report-detail-head{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px;}
+.jdo .report-detail-group{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-right:7px;border-right:0.5px solid var(--color-border-tertiary);}
+.jdo .report-preflight{display:flex;align-items:center;gap:5px;padding:5px 8px;border-radius:var(--border-radius-md);font-size:11px;background:var(--color-background-info);color:var(--color-text-info);}
+.jdo .report-nodeid{max-width:360px;font-family:var(--font-mono);font-size:10.5px;color:var(--color-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.jdo .report-error{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--color-background-danger);color:var(--color-text-danger);border-radius:5px;padding:7px 9px;font-family:var(--font-mono);font-size:10.5px;line-height:1.55;}
+
+/* 设备管理：真实 serial 与预检上下文 */
+.jdo .device-runtime-card{min-width:0;}
+.jdo .device-value{text-align:right;color:var(--color-text-primary);max-width:190px;overflow-wrap:anywhere;}
+.jdo .device-value-mono{text-align:right;font-family:var(--font-mono);font-size:10.5px;color:var(--color-text-primary);max-width:190px;overflow-wrap:anywhere;}
+.jdo .device-preflight-reason{margin-top:8px;padding:7px 9px;border-radius:5px;background:var(--color-background-warning);color:var(--color-text-warning);font-size:11px;line-height:1.5;overflow-wrap:anywhere;}
