@@ -16,7 +16,9 @@ def devices():
 def create_device(body: DeviceCreateBody):
     try:
         return resource_service.create_device(body.name, body.brand, body.udid,
-                                               body.expected_locale)
+                                               body.expected_locale,
+                                               resolution=body.resolution,
+                                               os_name=body.os)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -25,10 +27,21 @@ def create_device(body: DeviceCreateBody):
 def update_device(device_id: int, body: DeviceUpdateBody):
     try:
         resource_service.update_device(device_id, name=body.name, brand=body.brand,
-                                       udid=body.udid, expected_locale=body.expected_locale)
+                                       udid=body.udid, expected_locale=body.expected_locale,
+                                       resolution=body.resolution, os_name=body.os)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"ok": True}
+
+
+@router.delete("/devices/{device_id}")
+def delete_device(device_id: int):
+    try:
+        return resource_service.delete_device(device_id)
+    except resource_service.DeviceNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except resource_service.DeviceBusyError as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
 
 @router.post("/devices/{device_id}/probe")

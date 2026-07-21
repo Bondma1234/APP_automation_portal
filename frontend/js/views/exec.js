@@ -329,7 +329,11 @@ export async function render() {
   } else {
     activeJobId = '';
   }
-  const devices = (Array.isArray(rawDevices) ? rawDevices : rawDevices.items || rawDevices.rows || []).map(normalDevice);
+  // 执行中心只展示已经登记真实 ADB serial 的台架；原型资产编号和其他占位记录
+  // 即使仍残留在旧数据库中，也不再占用设备选择区域。
+  const devices = (Array.isArray(rawDevices) ? rawDevices : rawDevices.items || rawDevices.rows || [])
+    .map(normalDevice)
+    .filter((device) => device.configured);
   const availableCount = devices.filter(canRun).length;
   const deviceBlock = `<div style="margin-bottom:14px;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">

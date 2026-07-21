@@ -89,7 +89,7 @@ def _home_markers_match(xml_text: str, runtime: dict) -> tuple[bool, str]:
 def run_preflight(target: dict, runtime: dict, job_id: str, column: int,
                   cancel_event=None) -> dict:
     """检查 adb/package/version/locale/license/account/XML/home 并返回可持久化快照。"""
-    serial = target["serial"]
+    serial = resource_service.normalize_adb_serial(target["serial"])
     checks: list[dict] = []
     package = runtime.get("package") or ""
     expected_locale = target.get("expected_locale") or runtime.get("expected_locale") or ""

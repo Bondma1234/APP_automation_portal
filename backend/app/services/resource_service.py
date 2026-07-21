@@ -123,12 +123,77 @@ def list_devices() -> list:
 
 
 _PLACEHOLDER_SERIAL = re.compile(r"^(AUDI|PORSCHE|VW|BMW|BENZ)-", re.I)
+_DOCUMENTATION_IPV4 = re.compile(r"^192\.0\.2\.", re.I)
+_IPV4_ENDPOINT = re.compile(r"^(?P<host>\d+(?:\.\d+){3})(?::(?P<port>[^:]+))?$")
+_NUMERIC_DOTTED = re.compile(r"^\d+(?:\.\d+)+")
+
+
+class DeviceNotFoundError(ValueError):
+    """目标设备不存在。"""
+
+
+class DeviceBusyError(ValueError):
+    """目标设备正在排队、执行或隔离中，当前不能删除。"""
+
+
+def normalize_adb_serial(serial: str | None) -> str:
+    """规范化台架执行地址；裸 IPv4 使用 ADB TCP 默认端口 5555。"""
+    value = (serial or "").strip()
+    if not value:
+        raise ValueError("请填写 ADB 地址或 USB serial")
+    if any(char.isspace() for char in value):
+        raise ValueError("ADB 地址不能包含空格")
+    if _PLACEHOLDER_SERIAL.match(value):
+        raise ValueError("ADB 地址必须填写真实设备，不能使用占位编号")
+
+    match = _IPV4_ENDPOINT.fullmatch(value)
+    if match:
+        octets = [int(part) for part in match.group("host").split(".")]
+        if any(part < 0 or part > 255 for part in octets):
+            raise ValueError(f"IPv4 地址格式错误：{value}")
+        host = ".".join(str(part) for part in octets)
+        if _DOCUMENTATION_IPV4.match(host):
+            raise ValueError("ADB 地址不能使用文档示例网段 192.0.2.0/24")
+        port_text = match.group("port")
+        if port_text is None:
+            port = 5555
+        elif not port_text.isdigit() or not 1 <= int(port_text) <= 65535:
+            raise ValueError(f"ADB 端口格式错误：{port_text}")
+        else:
+            port = int(port_text)
+        return f"{host}:{port}"
+
+    # 数字点分地址只要不是合法 IPv4 endpoint，就按输入错误处理，避免当作 USB serial 保存。
+    if _NUMERIC_DOTTED.match(value):
+        raise ValueError(f"IPv4 地址格式错误：{value}")
+    if _DOCUMENTATION_IPV4.match(value):
+        raise ValueError("ADB 地址不能使用文档示例网段 192.0.2.0/24")
+    return value
 
 
 def is_configured_serial(serial: str | None) -> bool:
-    """拒绝原型种子里的资产编号；真实 adb serial 可为 IP:port、USB id 或 emulator-*。"""
-    value = (serial or "").strip()
-    return bool(value and not _PLACEHOLDER_SERIAL.match(value) and not any(c.isspace() for c in value))
+    """拒绝原型编号和文档示例地址；真实 serial 可为 IP:port、USB id 或 emulator-*。"""
+    try:
+        normalize_adb_serial(serial)
+        return True
+    except ValueError:
+        return False
+
+
+def _duplicate_serial(conn, serial: str, exclude_id: int | None = None) -> bool:
+    """按规范化后的执行地址判重，兼容数据库中尚未迁移的裸 IP。"""
+    query = "SELECT id, udid FROM devices"
+    params: tuple = ()
+    if exclude_id is not None:
+        query += " WHERE id != ?"
+        params = (exclude_id,)
+    for row in conn.execute(query, params):
+        try:
+            if normalize_adb_serial(row["udid"]) == serial:
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def get_devices(device_ids: list[int]) -> list[dict]:
@@ -147,50 +212,57 @@ def get_devices(device_ids: list[int]) -> list[dict]:
     invalid = [r["name"] for r in rows if not is_configured_serial(r.get("udid"))]
     if invalid:
         raise ValueError(f"设备尚未配置真实 adb serial：{'、'.join(invalid)}")
+    for row in rows:
+        row["udid"] = normalize_adb_serial(row.get("udid"))
     return rows
 
 
-def create_device(name: str, brand: str, udid: str, expected_locale: str | None = None) -> dict:
-    if not is_configured_serial(udid):
-        raise ValueError("udid 必须填写真实 adb serial，不能使用台架资产占位编号")
+def create_device(name: str, brand: str, udid: str, expected_locale: str | None = None,
+                  *, resolution: str | None = None, os_name: str | None = None) -> dict:
+    serial = normalize_adb_serial(udid)
     with closing(db.get_conn()) as conn:
-        if conn.execute("SELECT 1 FROM devices WHERE udid = ?", (udid.strip(),)).fetchone():
+        if _duplicate_serial(conn, serial):
             raise ValueError("该 adb serial 已登记")
         cur = conn.execute(
             "INSERT INTO devices(name,brand,udid,resolution,os,online,agent_ready,expected_locale)"
             " VALUES(?,?,?,?,?,?,?,?)",
-            (name.strip(), brand.strip(), udid.strip(), "—", "—", 0, 0,
+            (name.strip(), brand.strip(), serial,
+             (resolution or "").strip() or "—", (os_name or "").strip() or "—", 0, 0,
              (expected_locale or "").strip() or None))
         conn.commit()
         return {"id": cur.lastrowid}
 
 
 def update_device(device_id: int, *, name: str | None, brand: str | None,
-                  udid: str, expected_locale: str | None) -> None:
-    if not is_configured_serial(udid):
-        raise ValueError("udid 必须填写真实 adb serial，不能使用台架资产占位编号")
+                  udid: str, expected_locale: str | None,
+                  resolution: str | None = None, os_name: str | None = None) -> None:
+    new_serial = normalize_adb_serial(udid)
     with closing(db.get_conn()) as conn:
         current = conn.execute("SELECT * FROM devices WHERE id = ?", (device_id,)).fetchone()
         if not current:
             raise ValueError("设备不存在")
-        new_serial = udid.strip()
-        duplicate = conn.execute("SELECT id FROM devices WHERE udid = ? AND id != ?",
-                                 (new_serial, device_id)).fetchone()
-        if duplicate:
+        if _duplicate_serial(conn, new_serial, exclude_id=device_id):
             raise ValueError("该 adb serial 已被其他设备使用")
-        serial_changed = new_serial != (current["udid"] or "").strip()
+        try:
+            current_serial = normalize_adb_serial(current["udid"])
+        except ValueError:
+            current_serial = (current["udid"] or "").strip()
+        serial_changed = new_serial != current_serial
         values = (
             (name or current["name"]).strip(),
             (brand or current["brand"]).strip(),
             new_serial,
             (expected_locale.strip() if expected_locale is not None else
              current["expected_locale"]) or None,
+            ((resolution.strip() or "—") if resolution is not None else
+             current["resolution"]),
+            ((os_name.strip() or "—") if os_name is not None else current["os"]),
             device_id,
         )
         if serial_changed:
             # 设备身份变化后，旧设备的探活/预检画像不能泄漏到新 serial。
             conn.execute(
-                "UPDATE devices SET name=?, brand=?, udid=?, expected_locale=?, "
+                "UPDATE devices SET name=?, brand=?, udid=?, expected_locale=?, resolution=?, os=?, "
                 "online=0, agent_ready=0, last_preflight_json=NULL, last_probe_json=NULL "
                 "WHERE id=?",
                 values,
@@ -198,11 +270,30 @@ def update_device(device_id: int, *, name: str | None, brand: str | None,
         else:
             # 仅重命名或调整语言时保留仍属于同一台设备的历史画像。
             conn.execute(
-                "UPDATE devices SET name=?, brand=?, udid=?, expected_locale=?, "
+                "UPDATE devices SET name=?, brand=?, udid=?, expected_locale=?, resolution=?, os=?, "
                 "online=0, agent_ready=0 WHERE id=?",
                 values,
             )
         conn.commit()
+
+
+def delete_device(device_id: int) -> dict:
+    """删除设备资产；执行报告使用快照字段，必须完整保留。"""
+    with closing(db.get_conn()) as conn:
+        device = conn.execute(
+            "SELECT id, name, brand, udid FROM devices WHERE id = ?", (device_id,)
+        ).fetchone()
+        if not device:
+            raise DeviceNotFoundError("设备不存在或已被删除")
+        # 延迟导入避免 run_service -> resource_service 的循环依赖。
+        from . import run_service
+        state = run_service.device_runtime_states().get(device["udid"])
+        if state in {"queued", "running", "quarantined"}:
+            labels = {"queued": "排队中", "running": "执行中", "quarantined": "已隔离"}
+            raise DeviceBusyError(f"设备{labels[state]}，暂不能删除")
+        conn.execute("DELETE FROM devices WHERE id = ?", (device_id,))
+        conn.commit()
+    return {"ok": True, **dict(device)}
 
 
 def save_device_preflight(device_id: int, payload: dict, online: bool, agent_ready: bool) -> None:
@@ -219,16 +310,19 @@ def probe_device(device_id: int) -> dict:
         if not row:
             raise ValueError("设备不存在")
         device = dict(row)
-        serial = device["udid"]
-    if not is_configured_serial(serial):
-        raise ValueError("请先配置真实 adb serial")
+        serial = normalize_adb_serial(device["udid"])
     try:
+        connect_detail = ""
         if ":" in serial:
-            subprocess.run(["adb", "connect", serial], capture_output=True, timeout=10)
+            connected = subprocess.run(
+                ["adb", "connect", serial], capture_output=True, timeout=10)
+            connect_detail = (connected.stdout + connected.stderr).decode(
+                "utf-8", errors="replace").strip()
         proc = subprocess.run(["adb", "-s", serial, "get-state"], capture_output=True, timeout=10)
         state = proc.stdout.decode("utf-8", errors="replace").strip()
         online = proc.returncode == 0 and state == "device"
-        detail = state or proc.stderr.decode("utf-8", errors="replace").strip() or "无响应"
+        detail = (state or proc.stderr.decode("utf-8", errors="replace").strip()
+                  or connect_detail or "无响应")
     except (OSError, subprocess.SubprocessError) as exc:
         online, detail = False, f"{type(exc).__name__}: {exc}"
     previous_probe = _json_object(device.get("last_probe_json"))

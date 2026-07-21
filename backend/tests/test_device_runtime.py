@@ -5,9 +5,12 @@ import json
 from contextlib import closing
 
 import pytest
+from fastapi import HTTPException
 
 from backend.app import config, db
+from backend.app.api import resources as resource_api
 from backend.app.services import preflight_service, resource_service
+from backend.app.services import run_service
 
 
 @pytest.fixture()
@@ -60,35 +63,80 @@ def test_collect_device_runtime_reads_aaos_properties_and_normalizes_resolution(
     assert set(calls) == set(responses)
 
 
-def test_new_database_seeds_real_32_as_primary_device(isolated_paths):
+def test_new_database_does_not_seed_any_device(isolated_paths):
     db.init_db()
 
     with closing(db.get_conn()) as conn:
-        primary = conn.execute("SELECT * FROM devices WHERE id=1").fetchone()
-        managed = conn.execute(
-            "SELECT udid,COUNT(*) AS amount FROM devices "
-            "WHERE udid IN ('192.0.2.32:5555','192.0.2.89:5555') GROUP BY udid"
-        ).fetchall()
-        placeholders = conn.execute(
-            "SELECT online,agent_ready FROM devices "
-            "WHERE udid IN ('PORSCHE-CAYENNE-002','VW-ID6-IVI-003')"
-        ).fetchall()
-
-    assert primary["name"] == "OneInfo 奥迪台架 (.32)"
-    assert primary["udid"] == "192.0.2.32:5555"
-    assert primary["resolution"] == "1920×816"
-    assert primary["os"] == "AAOS 14"
-    assert primary["expected_locale"] == "zh-CN"
-    assert {row["udid"]: row["amount"] for row in managed} == {
-        "192.0.2.32:5555": 1,
-        "192.0.2.89:5555": 1,
-    }
-    assert placeholders and all(row["online"] == 0 and row["agent_ready"] == 0
-                                for row in placeholders)
+        assert conn.execute("SELECT COUNT(*) FROM devices").fetchone()[0] == 0
 
 
-def test_existing_database_gets_managed_assets_once_and_preserves_user_fields(isolated_paths):
-    """旧库补齐资产时只刷新兜底画像，不覆盖用户维护的名称和品牌。"""
+@pytest.mark.parametrize(("raw", "normalized"), [
+    ("192.168.2.110", "192.168.2.110:5555"),
+    ("192.168.2.110:5566", "192.168.2.110:5566"),
+    ("R58M1234ABC", "R58M1234ABC"),
+    ("emulator-5554", "emulator-5554"),
+])
+def test_normalize_adb_serial(raw, normalized):
+    assert resource_service.normalize_adb_serial(raw) == normalized
+
+
+@pytest.mark.parametrize("raw", [
+    "192.168.2.1110:5555",
+    "192.168.2.110:0",
+    "192.168.2.110:65536",
+    "192.168.2.110:not-a-port",
+    "192.168.2.110:5555:extra",
+])
+def test_normalize_adb_serial_rejects_invalid_ipv4_endpoint(raw):
+    with pytest.raises(ValueError):
+        resource_service.normalize_adb_serial(raw)
+
+
+def test_create_device_normalizes_bare_ipv4_and_prevents_equivalent_duplicate(
+        isolated_paths):
+    db.init_db()
+    device_id = resource_service.create_device(
+        "奥迪 MMI 台架", "奥迪", "192.168.2.110")['id']
+
+    with closing(db.get_conn()) as conn:
+        stored = conn.execute("SELECT udid FROM devices WHERE id=?", (device_id,)).fetchone()
+    assert stored["udid"] == "192.168.2.110:5555"
+
+    with pytest.raises(ValueError, match="已登记"):
+        resource_service.create_device(
+            "重复台架", "奥迪", "192.168.2.110:5555")
+
+
+def test_probe_connects_normalized_bare_ipv4_device(isolated_paths, monkeypatch):
+    db.init_db()
+    device_id = resource_service.create_device(
+        "奥迪 MMI 台架", "奥迪", "192.168.2.110")['id']
+    calls = []
+
+    class Proc:
+        returncode = 0
+        stderr = b""
+
+        def __init__(self, stdout):
+            self.stdout = stdout
+
+    def fake_run(command, **_kwargs):
+        calls.append(command)
+        return Proc(b"already connected\n" if command[1] == "connect" else b"device\n")
+
+    monkeypatch.setattr(resource_service.subprocess, "run", fake_run)
+    monkeypatch.setattr(resource_service, "collect_device_runtime", lambda _serial: {})
+
+    result = resource_service.probe_device(device_id)
+
+    assert result["online"] is True
+    assert calls[0] == ["adb", "connect", "192.168.2.110:5555"]
+    assert calls[1] == ["adb", "-s", "192.168.2.110:5555", "get-state"]
+
+
+def test_existing_database_removes_placeholders_but_keeps_real_devices_and_reports(
+        isolated_paths):
+    """启动迁移只清展示资产；真实设备和已生成报告必须保留。"""
     isolated_paths.mkdir(parents=True, exist_ok=True)
     with closing(db.get_conn()) as conn:
         conn.executescript(db.SCHEMA)
@@ -99,118 +147,240 @@ def test_existing_database_gets_managed_assets_once_and_preserves_user_fields(is
         conn.execute(
             "INSERT INTO devices(name,brand,udid,resolution,os,online,agent_ready)"
             " VALUES(?,?,?,?,?,?,?)",
-            ("已有设备", "大众", "existing-usb", "1280×720", "Android 12", 0, 0),
+            ("真实网络设备", "奥迪", "192.168.2.32:5555", "1920×816", "AAOS 14", 1, 1),
         )
+        real_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
         conn.execute(
             "INSERT INTO devices(name,brand,udid,resolution,os,online,agent_ready)"
             " VALUES(?,?,?,?,?,?,?)",
-            ("旧占位设备", "保时捷", "PORSCHE-LEGACY-001",
-             "2560×980", "Android 11", 1, 1),
+            ("真实 USB 设备", "大众", "R58M1234ABC", "1280×720", "Android 12", 0, 0),
         )
-        conn.execute(
+        placeholder_rows = [
+            ("奥迪占位", "奥迪", "AUDI-A8-IVI-001"),
+            ("保时捷占位", "保时捷", "PORSCHE-CAYENNE-002"),
+            ("大众占位", "大众", "VW-ID6-IVI-003"),
+            ("旧前缀占位", "保时捷", "PORSCHE-LEGACY-001"),
+            ("文档地址", "奥迪", "192.0.2.32:5555"),
+        ]
+        conn.executemany(
             "INSERT INTO devices(name,brand,udid,resolution,os,online,agent_ready,expected_locale)"
             " VALUES(?,?,?,?,?,?,?,?)",
-            ("用户命名的 .32", "自定义品牌", "192.0.2.32:5555",
-             "旧分辨率", "旧系统", 1, 1, ""),
+            [(name, brand, serial, "—", "—", 1, 1, None)
+             for name, brand, serial in placeholder_rows],
+        )
+        placeholder_id = conn.execute(
+            "SELECT id FROM devices WHERE udid='192.0.2.32:5555'"
+        ).fetchone()[0]
+        report_id = conn.execute(
+            "INSERT INTO reports(task,device_id,device_name,device_serial) VALUES(?,?,?,?)",
+            ("历史执行", placeholder_id, "文档地址", "192.0.2.32:5555"),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO report_cases(report_id,case_id,name,result) VALUES(?,?,?,?)",
+            (report_id, "CASE-1", "历史用例", "passed"),
         )
         conn.commit()
 
     db.init_db()
-    db.init_db()  # 再跑一次验证幂等。
+    db.init_db()  # 再跑一次验证清理幂等。
 
     with closing(db.get_conn()) as conn:
-        original = conn.execute("SELECT * FROM devices WHERE udid='existing-usb'").fetchone()
-        placeholder = conn.execute(
-            "SELECT online,agent_ready FROM devices WHERE udid='PORSCHE-LEGACY-001'"
+        rows = conn.execute("SELECT id,name,udid FROM devices ORDER BY id").fetchall()
+        report = conn.execute(
+            "SELECT device_id,device_name,device_serial FROM reports WHERE id=?", (report_id,)
         ).fetchone()
-        rows = conn.execute(
-            "SELECT * FROM devices WHERE udid IN "
-            "('192.0.2.32:5555','192.0.2.89:5555') ORDER BY udid"
-        ).fetchall()
+        case_count = conn.execute(
+            "SELECT COUNT(*) FROM report_cases WHERE report_id=?", (report_id,)
+        ).fetchone()[0]
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(devices)")}
-    assert original and original["name"] == "已有设备"
-    assert placeholder["online"] == 0 and placeholder["agent_ready"] == 0
+
     assert len(rows) == 2
-    by_serial = {row["udid"]: row for row in rows}
-    row32 = by_serial["192.0.2.32:5555"]
-    assert row32["name"] == "用户命名的 .32"
-    assert row32["brand"] == "自定义品牌"
-    assert row32["resolution"] == "1920×816"
-    assert row32["os"] == "AAOS 14"
-    assert row32["expected_locale"] == "zh-CN"
-    row89 = by_serial["192.0.2.89:5555"]
-    assert row89["name"] == "OneInfo 奥迪台架 (.89)"
-    assert row89["brand"] == "奥迪"
-    assert row89["resolution"] == "1920×816"
-    assert row89["os"] == "AAOS 14"
-    assert row89["expected_locale"] == "zh-CN"
+    assert {row["udid"] for row in rows} == {"192.168.2.32:5555", "R58M1234ABC"}
+    assert next(row for row in rows if row["id"] == real_id)["name"] == "真实网络设备"
+    assert report["device_id"] == placeholder_id
+    assert report["device_name"] == "文档地址"
+    assert report["device_serial"] == "192.0.2.32:5555"
+    assert case_count == 1
     assert "last_probe_json" in columns
 
 
 def test_list_devices_prefers_current_serial_over_stale_preflight(isolated_paths):
     db.init_db()
+    device_id = resource_service.create_device(
+        "真实台架", "奥迪", "192.168.2.32:5555", "zh-CN")["id"]
     with closing(db.get_conn()) as conn:
         conn.execute(
-            "UPDATE devices SET last_preflight_json=? WHERE id=1",
+            "UPDATE devices SET last_preflight_json=? WHERE id=?",
             (json.dumps({
                 "status": "passed",
                 "device": {"serial": "stale-serial"},
                 "runtime": {"system_checked_at": "2026-07-13T10:00:00"},
-            }),),
+            }), device_id),
         )
         conn.commit()
 
-    primary = next(item for item in resource_service.list_devices() if item["id"] == 1)
+    primary = next(item for item in resource_service.list_devices()
+                   if item["id"] == device_id)
 
-    assert primary["udid"] == "192.0.2.32:5555"
-    assert primary["runtime"]["serial"] == "192.0.2.32:5555"
+    assert primary["udid"] == "192.168.2.32:5555"
+    assert primary["runtime"]["serial"] == "192.168.2.32:5555"
 
 
 def test_update_device_only_clears_snapshots_when_serial_changes(isolated_paths):
     db.init_db()
-    preflight = json.dumps({"status": "passed", "device": {"serial": "192.0.2.32:5555"}})
+    device_id = resource_service.create_device(
+        "真实台架", "奥迪", "192.168.2.32:5555", "zh-CN")["id"]
+    preflight = json.dumps({"status": "passed", "device": {"serial": "192.168.2.32:5555"}})
     probe = json.dumps({"status": "passed", "runtime": {"model": "MMI"}})
     with closing(db.get_conn()) as conn:
         conn.execute(
-            "UPDATE devices SET last_preflight_json=?,last_probe_json=? WHERE id=1",
-            (preflight, probe),
+            "UPDATE devices SET last_preflight_json=?,last_probe_json=? WHERE id=?",
+            (preflight, probe, device_id),
         )
         conn.commit()
 
     resource_service.update_device(
-        1, name="同设备新名称", brand=None,
-        udid="192.0.2.32:5555", expected_locale=None,
+        device_id, name="同设备新名称", brand=None,
+        udid="192.168.2.32:5555", expected_locale=None,
     )
     with closing(db.get_conn()) as conn:
         same_device = conn.execute(
-            "SELECT last_preflight_json,last_probe_json FROM devices WHERE id=1"
+            "SELECT last_preflight_json,last_probe_json FROM devices WHERE id=?", (device_id,)
         ).fetchone()
     assert same_device["last_preflight_json"] == preflight
     assert same_device["last_probe_json"] == probe
 
     resource_service.update_device(
-        1, name=None, brand=None, udid="192.0.2.90:5555", expected_locale=None,
+        device_id, name=None, brand=None, udid="192.168.2.90:5555", expected_locale=None,
     )
     with closing(db.get_conn()) as conn:
         changed_device = conn.execute(
-            "SELECT udid,last_preflight_json,last_probe_json FROM devices WHERE id=1"
+            "SELECT udid,last_preflight_json,last_probe_json FROM devices WHERE id=?", (device_id,)
         ).fetchone()
-    assert changed_device["udid"] == "192.0.2.90:5555"
+    assert changed_device["udid"] == "192.168.2.90:5555"
     assert changed_device["last_preflight_json"] is None
     assert changed_device["last_probe_json"] is None
+
+
+def test_create_and_update_device_persist_manual_resolution_and_os(isolated_paths):
+    db.init_db()
+    device_id = resource_service.create_device(
+        "奥迪 MMI 台架", "奥迪", "R58M-PROFILE-001", "zh-CN",
+        resolution="1920×816", os_name="Android 14 (AAOS)",
+    )["id"]
+
+    # 编辑时没有提交这两个字段，必须保留接入时的静态画像。
+    resource_service.update_device(
+        device_id, name="奥迪 MMI 台架 #1", brand=None,
+        udid="R58M-PROFILE-001", expected_locale=None,
+    )
+    with closing(db.get_conn()) as conn:
+        preserved = conn.execute(
+            "SELECT name,resolution,os FROM devices WHERE id=?", (device_id,)
+        ).fetchone()
+    assert dict(preserved) == {
+        "name": "奥迪 MMI 台架 #1",
+        "resolution": "1920×816",
+        "os": "Android 14 (AAOS)",
+    }
+
+    resource_service.update_device(
+        device_id, name=None, brand=None, udid="R58M-PROFILE-001",
+        expected_locale=None, resolution="2560×980", os_name="AAOS 15",
+    )
+    with closing(db.get_conn()) as conn:
+        updated = conn.execute(
+            "SELECT resolution,os FROM devices WHERE id=?", (device_id,)
+        ).fetchone()
+    assert dict(updated) == {"resolution": "2560×980", "os": "AAOS 15"}
+
+
+def test_delete_device_preserves_historical_report_and_cases(isolated_paths, monkeypatch):
+    db.init_db()
+    device_id = resource_service.create_device(
+        "待删除台架", "奥迪", "R58M-DELETE-001")["id"]
+    with closing(db.get_conn()) as conn:
+        report_id = conn.execute(
+            "INSERT INTO reports(task,device_id,device_name,device_serial) VALUES(?,?,?,?)",
+            ("历史回归", device_id, "待删除台架", "R58M-DELETE-001"),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO report_cases(report_id,case_id,name,result) VALUES(?,?,?,?)",
+            (report_id, "CASE-DELETE-1", "历史用例", "passed"),
+        )
+        conn.commit()
+    monkeypatch.setattr(run_service, "device_runtime_states", lambda: {})
+
+    result = resource_service.delete_device(device_id)
+
+    assert result == {
+        "ok": True, "id": device_id, "name": "待删除台架",
+        "brand": "奥迪", "udid": "R58M-DELETE-001",
+    }
+    with closing(db.get_conn()) as conn:
+        assert conn.execute(
+            "SELECT 1 FROM devices WHERE id=?", (device_id,)).fetchone() is None
+        report = conn.execute(
+            "SELECT device_id,device_name,device_serial FROM reports WHERE id=?", (report_id,)
+        ).fetchone()
+        case_count = conn.execute(
+            "SELECT COUNT(*) FROM report_cases WHERE report_id=?", (report_id,)
+        ).fetchone()[0]
+    assert dict(report) == {
+        "device_id": device_id,
+        "device_name": "待删除台架",
+        "device_serial": "R58M-DELETE-001",
+    }
+    assert case_count == 1
+
+
+@pytest.mark.parametrize("state,label", [
+    ("queued", "排队中"), ("running", "执行中"), ("quarantined", "已隔离"),
+])
+def test_delete_device_rejects_active_or_quarantined_device(
+        isolated_paths, monkeypatch, state, label):
+    db.init_db()
+    device_id = resource_service.create_device(
+        "忙碌台架", "奥迪", "R58M-BUSY-001")["id"]
+    monkeypatch.setattr(
+        run_service, "device_runtime_states", lambda: {"R58M-BUSY-001": state})
+
+    with pytest.raises(resource_service.DeviceBusyError, match=label):
+        resource_service.delete_device(device_id)
+
+    with closing(db.get_conn()) as conn:
+        assert conn.execute(
+            "SELECT 1 FROM devices WHERE id=?", (device_id,)).fetchone() is not None
+
+
+def test_delete_device_api_maps_not_found_and_conflict(monkeypatch):
+    def not_found(_device_id):
+        raise resource_service.DeviceNotFoundError("设备不存在或已被删除")
+
+    monkeypatch.setattr(resource_service, "delete_device", not_found)
+    with pytest.raises(HTTPException) as not_found_exc:
+        resource_api.delete_device(404)
+    assert not_found_exc.value.status_code == 404
+
+    def busy(_device_id):
+        raise resource_service.DeviceBusyError("设备执行中，暂不能删除")
+
+    monkeypatch.setattr(resource_service, "delete_device", busy)
+    with pytest.raises(HTTPException) as conflict_exc:
+        resource_api.delete_device(1)
+    assert conflict_exc.value.status_code == 409
 
 
 def test_probe_persists_system_runtime_separately_and_list_devices_uses_it(
         isolated_paths, monkeypatch):
     db.init_db()
+    device_id = resource_service.create_device(
+        "真实台架", "奥迪", "192.168.2.89:5555", "zh-CN")["id"]
     with closing(db.get_conn()) as conn:
-        row = conn.execute(
-            "SELECT id FROM devices WHERE udid='192.0.2.89:5555'").fetchone()
-        device_id = row["id"]
         preflight = {
             "status": "passed",
             "checked_at": "2026-07-13T10:00:00",
-            "device": {"id": device_id, "serial": "192.0.2.89:5555"},
+            "device": {"id": device_id, "serial": "192.168.2.89:5555"},
             "runtime": {
                 "package": "com.jidouauto.media",
                 "version": "CL54.26.225",

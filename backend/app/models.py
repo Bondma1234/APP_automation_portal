@@ -47,6 +47,8 @@ class DeviceUpdateBody(BaseModel):
     brand: Optional[str] = None
     udid: str = Field(min_length=1)
     expected_locale: Optional[str] = None
+    resolution: Optional[str] = None
+    os: Optional[str] = None
 
 
 class DeviceCreateBody(BaseModel):
@@ -54,6 +56,8 @@ class DeviceCreateBody(BaseModel):
     brand: str = Field(min_length=1)
     udid: str = Field(min_length=1)
     expected_locale: Optional[str] = None
+    resolution: Optional[str] = None
+    os: Optional[str] = None
 
 
 class SettingsBody(BaseModel):

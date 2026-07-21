@@ -6,6 +6,12 @@ import { go } from '../router.js';
 
 let currentDevices = [];
 
+async function refreshDeviceMeta() {
+  try {
+    Object.assign(store.meta, await api.get('/api/meta'));
+  } catch (_) { /* 设备操作已成功时，不让元数据刷新失败覆盖主结果。 */ }
+}
+
 function esc(value) {
   return String(value ?? '').replace(/[&<>'"]/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;',
@@ -133,7 +139,9 @@ function preflightBadge(d) {
 
 export async function render() {
   const raw = await api.get('/api/devices');
-  currentDevices = (Array.isArray(raw) ? raw : raw.items || raw.rows || []).map(normalize);
+  currentDevices = (Array.isArray(raw) ? raw : raw.items || raw.rows || [])
+    .map(normalize)
+    .filter((device) => device.configured);
   const cards = currentDevices.map((d, index) => {
     const environment = [d.locale && `locale ${d.locale}`, d.appVersion && `App ${d.appVersion}`, d.resolutionLabel]
       .filter(Boolean).map(esc).join(' · ');
@@ -141,7 +149,7 @@ export async function render() {
     return `<div class="card device-runtime-card">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:9px;">
         <div><div style="font-weight:500;font-size:13px;color:var(--color-text-primary);">${esc(d.name)}</div><div class="sub" style="margin-top:2px;">${esc(d.brand)} · device_id ${esc(d.id)}</div></div>
-        <div style="display:flex;gap:5px;align-items:center;">${runtimeBadge(d)}<button class="iconbtn devProbe" data-index="${index}" title="探测连通性" aria-label="探测连通性"${d.configured ? '' : ' disabled'}><i class="ti ti-plug-connected" aria-hidden="true"></i></button><button class="iconbtn devEdit" data-index="${index}" title="编辑台架" aria-label="编辑台架"><i class="ti ti-pencil" aria-hidden="true"></i></button></div>
+        <div style="display:flex;gap:5px;align-items:center;">${runtimeBadge(d)}<button class="iconbtn devProbe" data-index="${index}" title="探测连通性" aria-label="探测连通性"${d.configured ? '' : ' disabled'}><i class="ti ti-plug-connected" aria-hidden="true"></i></button><button class="iconbtn devEdit" data-index="${index}" title="编辑台架" aria-label="编辑台架"><i class="ti ti-pencil" aria-hidden="true"></i></button><button class="iconbtn device-delete-btn devDelete" data-index="${index}" title="删除台架" aria-label="删除台架"><i class="ti ti-trash" aria-hidden="true"></i></button></div>
       </div>
       <table style="width:100%;font-size:12px;color:var(--color-text-secondary);">
         <tr><td style="padding:3px 0;">ADB serial</td><td class="device-value-mono">${esc(d.serial || '未配置')}</td></tr>
@@ -159,7 +167,7 @@ export async function render() {
     </div>`;
   }).join('');
   const actions = `<span style="display:inline-flex;gap:7px;">${btn('接入台架', 'ti-device-mobile-plus', 1, 'devAdd')}${btn('刷新状态', 'ti-refresh', 0, 'devRefresh')}</span>`;
-  return phead('设备管理', '配置真实 ADB serial；执行中心只允许选择已配置且当前可达的设备', actions)
+  return phead('设备管理', '仅展示已登记真实设备；保存后自动探活，执行前再完成完整预检', actions)
     + (cards ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:10px;">${cards}</div>`
       : '<div class="sub" style="text-align:center;padding:35px;">暂无台架，点击“接入台架”添加真实设备。</div>');
 }
@@ -170,6 +178,9 @@ export function init() {
   el.querySelector('#devAdd').addEventListener('click', () => editDevice(null));
   el.querySelectorAll('.devEdit').forEach((button) => {
     button.addEventListener('click', () => editDevice(currentDevices[Number(button.dataset.index)]));
+  });
+  el.querySelectorAll('.devDelete').forEach((button) => {
+    button.addEventListener('click', () => confirmDeleteDevice(currentDevices[Number(button.dataset.index)]));
   });
   el.querySelectorAll('.devProbe').forEach((button) => {
     button.addEventListener('click', async () => {
@@ -189,48 +200,116 @@ export function init() {
   });
 }
 
+function confirmDeleteDevice(device) {
+  const modal = openModal(`${mdHead('删除台架')}
+    <div class="device-delete-copy">确定删除台架“${esc(device.name)}”吗？删除后无法恢复。</div>
+    <div class="device-form-actions"><button id="mdCancel" class="gbtn">取消</button><button id="devDeleteConfirm" class="danger-btn"><i class="ti ti-trash" aria-hidden="true"></i> 删除</button></div>`, 400);
+  modal.querySelector('#devDeleteConfirm').addEventListener('click', async () => {
+    const confirmButton = modal.querySelector('#devDeleteConfirm');
+    confirmButton.disabled = true;
+    try {
+      await api.del(`/api/devices/${device.id}`);
+      await refreshDeviceMeta();
+      modal.remove();
+      toast(`台架“${device.name}”已删除`);
+      go('devices');
+    } catch (err) {
+      toast(err.message);
+      confirmButton.disabled = false;
+    }
+  });
+}
+
 function brandOptions(current) {
   const brands = [...new Set([...(store.meta.device_brands || []), ...(store.meta.brands || []), current].filter(Boolean))];
   return brands.map((brand) => `<option value="${esc(brand)}"${brand === current ? ' selected' : ''}>${esc(brand)}</option>`).join('');
 }
 
+function normalizeSerialInput(value) {
+  const serial = String(value || '').trim();
+  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(serial) ? `${serial}:5555` : serial;
+}
+
 function editDevice(device) {
   const editing = Boolean(device);
   const modal = openModal(`${mdHead(editing ? '编辑台架' : '接入台架')}
-    <div class="mdlab" style="margin-bottom:5px;">台架名称</div>
-    <input id="devName" value="${esc(device?.name || '')}" placeholder="如：OneInfo 台架 #1" style="width:100%;height:34px;padding:0 9px;border-radius:var(--border-radius-md);margin-bottom:11px;">
-    <div class="mdlab" style="margin-bottom:5px;">品牌</div>
-    <select id="devBrand" style="width:100%;height:34px;padding:0 9px;border-radius:var(--border-radius-md);margin-bottom:11px;">
-      ${brandOptions(device?.brand || '')}${brandOptions(device?.brand || '') ? '' : '<option value="">请选择品牌</option>'}
-    </select>
-    <div class="mdlab" style="margin-bottom:5px;">ADB serial</div>
-    <input id="devSerial" value="${esc(device?.serial || '')}" placeholder="例如 192.0.2.89:5555 或 USB serial" style="width:100%;height:34px;padding:0 9px;border-radius:var(--border-radius-md);">
-    <div class="sub" style="margin:5px 0 11px;">保存后平台会按 device_id 解析此 serial，不再使用品牌硬编码地址。</div>
-    <div class="mdlab" style="margin-bottom:5px;">预期 locale（可选）</div>
-    <input id="devLocale" value="${esc(device?.expectedLocale || 'zh-CN')}" placeholder="例如 zh-CN；不填则只展示、不阻塞" style="width:100%;height:34px;padding:0 9px;border-radius:var(--border-radius-md);">
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:15px;"><button id="mdCancel" class="gbtn">取消</button><button id="devSave" class="pbtn">保存并探测</button></div>`, 440);
+    <div class="device-form">
+      <label class="device-form-field device-form-field-wide">
+        <span class="mdlab">台架名称</span>
+        <input id="devName" value="${esc(device?.name || '')}" placeholder="如 奥迪 MMI 台架 #3">
+      </label>
+      <div class="device-form-grid">
+        <label class="device-form-field">
+          <span class="mdlab">品牌</span>
+          <select id="devBrand">
+            ${brandOptions(device?.brand || '') || '<option value="">请选择品牌</option>'}
+          </select>
+        </label>
+        <label class="device-form-field">
+          <span class="mdlab">台架地址 <span class="device-form-label-note">（可直接填写 IP）</span></span>
+          <input id="devSerial" value="${esc(device?.serial || '')}" placeholder="如 192.168.2.110 或 192.168.2.110:5555">
+        </label>
+      </div>
+      <div class="device-form-grid">
+        <label class="device-form-field">
+          <span class="mdlab">分辨率</span>
+          <input id="devResolution" value="${esc(device?.resolution || '')}" placeholder="1920×816">
+        </label>
+        <label class="device-form-field">
+          <span class="mdlab">系统</span>
+          <input id="devSystem" value="${esc(device?.os || '')}" placeholder="Android 14 (AAOS)">
+        </label>
+      </div>
+      <div class="device-form-hint">仅填写 IP 时自动补全默认端口 :5555；也支持 USB serial。保存后会立即探活一次。</div>
+      <div id="devFormStatus" class="device-form-status" role="status" aria-live="polite"></div>
+    </div>
+    <div class="device-form-actions"><button id="mdCancel" class="gbtn">取消</button><button id="devSave" class="pbtn"><i class="ti ${editing ? 'ti-device-floppy' : 'ti-plus'}" aria-hidden="true"></i> ${editing ? '保存' : '接入'}</button></div>`, 632);
   modal.querySelector('#devSave').addEventListener('click', async () => {
     const name = modal.querySelector('#devName').value.trim();
     const brand = modal.querySelector('#devBrand').value.trim();
-    const udid = modal.querySelector('#devSerial').value.trim();
-    const expectedLocale = modal.querySelector('#devLocale').value.trim();
+    const serialInput = modal.querySelector('#devSerial');
+    const udid = normalizeSerialInput(serialInput.value);
+    const resolution = modal.querySelector('#devResolution').value.trim();
+    const os = modal.querySelector('#devSystem').value.trim();
     if (!name || !brand || !udid) { toast('请填写台架名称、品牌和 ADB serial'); return; }
     const save = modal.querySelector('#devSave');
+    const status = modal.querySelector('#devFormStatus');
+    const originalSave = save.innerHTML;
+    serialInput.value = udid;
     save.disabled = true;
+    save.innerHTML = '<i class="ti ti-loader" aria-hidden="true"></i> 正在保存';
+    status.className = 'device-form-status is-active';
+    status.textContent = '正在保存台架配置…';
     try {
-      const body = { name, brand, udid, expected_locale: expectedLocale };
+      const body = {
+        name, brand, udid, resolution, os,
+        expected_locale: device?.expectedLocale || null,
+      };
       const response = editing ? await api.put(`/api/devices/${device.id}`, body) : await api.post('/api/devices', body);
       const deviceId = editing ? device.id : response.id;
       let reachable = null;
+      let probeDetail = '';
       if (deviceId !== undefined) {
-        try { reachable = (await api.post(`/api/devices/${deviceId}/probe`, {})).online; } catch (_) { /* 配置已保存，允许稍后手动探测 */ }
+        status.textContent = '配置已保存，正在连接并探测设备…';
+        save.innerHTML = '<i class="ti ti-loader" aria-hidden="true"></i> 正在探活';
+        try {
+          const probe = await api.post(`/api/devices/${deviceId}/probe`, {});
+          reachable = probe.online;
+          probeDetail = probe.state || '';
+        } catch (err) {
+          probeDetail = err.message;
+        }
       }
+      await refreshDeviceMeta();
       modal.remove();
-      toast(`${editing ? '台架配置已更新' : '台架已接入'}${reachable === true ? '，设备可达' : reachable === false ? '，当前不可达' : '，等待探测'}`);
+      toast(`${editing ? '台架配置已更新' : '台架已接入'}${reachable === true ? '，设备可达' : reachable === false ? `，当前不可达：${probeDetail || 'ADB 无响应'}` : `，探测未完成${probeDetail ? `：${probeDetail}` : ''}`}`);
       go('devices');
     } catch (err) {
       toast(err.message);
       save.disabled = false;
+      save.innerHTML = originalSave;
+      status.className = 'device-form-status is-error';
+      status.textContent = err.message;
     }
   });
 }

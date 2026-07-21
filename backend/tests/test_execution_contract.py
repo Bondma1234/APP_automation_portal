@@ -34,17 +34,24 @@ def isolated_db(tmp_path, monkeypatch):
 
 
 def test_device_id_resolves_database_serial_without_brand_map(isolated_db):
-    resource_service.update_device(1, name=None, brand=None,
-                                   udid="192.0.2.90:5555", expected_locale=None)
-    target = run_service._device_targets([1])[0]
-    assert target["id"] == 1
-    assert target["serial"] == "192.0.2.90:5555"
+    device_id = resource_service.create_device(
+        "契约测试设备", "奥迪", "R58M-CONTRACT-001")["id"]
+    target = run_service._device_targets([device_id])[0]
+    assert target["id"] == device_id
+    assert target["serial"] == "R58M-CONTRACT-001"
     assert not hasattr(config, "REAL_DEVICE_MAP")
 
 
-def test_placeholder_serial_is_rejected(isolated_db):
+@pytest.mark.parametrize("serial", ["PORSCHE-CAYENNE-002", "192.0.2.99:5555"])
+def test_placeholder_serial_is_rejected(isolated_db, serial):
+    with closing(db.get_conn()) as conn:
+        device_id = conn.execute(
+            "INSERT INTO devices(name,brand,udid) VALUES(?,?,?)",
+            ("旧占位设备", "保时捷", serial),
+        ).lastrowid
+        conn.commit()
     with pytest.raises(ValueError, match="真实 adb serial"):
-        resource_service.get_devices([2])
+        resource_service.get_devices([device_id])
 
 
 def test_node_and_functional_case_counts_are_separate():

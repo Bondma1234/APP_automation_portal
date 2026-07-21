@@ -44,3 +44,18 @@ def test_execution_context_is_encoded_in_route():
     assert "replaceRouteParams({ task: taskSelect.value })" in execution
     assert "const isCurrentRender = () => generation === renderGeneration && isNavigationCurrent(navigation);" in execution
     assert "if (!isCurrentRender()) return '';" in execution
+
+
+def test_execution_center_only_renders_configured_devices():
+    execution = _source("js/views/exec.js")
+    assert ".filter((device) => device.configured);" in execution
+
+
+def test_device_management_exposes_delete_and_complete_intake_form():
+    devices = _source("js/views/devices.js")
+    assert ".filter((device) => device.configured);" in devices
+    assert "api.del(`/api/devices/${device.id}`)" in devices
+    assert 'id="devDeleteConfirm"' in devices
+    assert 'id="devResolution"' in devices
+    assert 'id="devSystem"' in devices
+    assert "name, brand, udid, resolution, os" in devices

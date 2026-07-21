@@ -3,7 +3,7 @@
 约定：
 - 每次调用 get_conn() 返回一个新连接（FastAPI 同步端点跑在线程池，连接不跨线程共享）；
 - 行工厂设为 sqlite3.Row，服务层可按列名取值；
-- 首次启动自动建表并灌入与原型完全一致的种子数据 → 平台打开即与原型观感一致；
+- 首次启动自动建表并灌入业务演示数据，但设备资产保持为空，只允许接入真实台架；
 - 删除 backend/data/jdo.db 即可重置回种子状态。
 """
 import json
@@ -155,24 +155,6 @@ SEED_TASKS = [
      ["酷我音乐", "喜马拉雅", "乐听"], ["奥迪"], "全部用例", "串行", 27),
 ]
 
-SEED_DEVICES = [
-    ("OneInfo 奥迪台架 (.32)", "奥迪", "192.0.2.32:5555",
-     "1920×816", "AAOS 14", 0, 0, "zh-CN"),
-    ("保时捷台架 #2", "保时捷", "PORSCHE-CAYENNE-002",
-     "2560×980", "Android 11", 0, 0, None),
-    ("大众台架 #3", "大众", "VW-ID6-IVI-003",
-     "1440×540", "Android 10", 0, 0, None),
-]
-
-# 真实台架资产不依赖“空库种子”灌入：已有数据库启动时也必须幂等补齐。
-# 以真实 ADB serial 作为自然键；如用户已登记同一 serial，则尊重已有名称和配置。
-MANAGED_DEVICE_ASSETS = [
-    ("OneInfo 奥迪台架 (.32)", "奥迪", "192.0.2.32:5555",
-     "1920×816", "AAOS 14", 0, 0, "zh-CN"),
-    ("OneInfo 奥迪台架 (.89)", "奥迪", "192.0.2.89:5555",
-     "1920×816", "AAOS 14", 0, 0, "zh-CN"),
-]
-
 SEED_APPS = [
     ("酷我音乐", "cn.kuwo.kwmusiccar", "MainActivity", "9.2.1", "test_kuwo01"),
     ("喜马拉雅", "com.ximalaya.ting.car", "WelcomeActivity", "8.1.0", "test_xmly"),
@@ -285,34 +267,23 @@ def _migrate(conn: sqlite3.Connection):
                      (ver, vid, s["id"]))
 
 
-def _ensure_managed_device_assets(conn: sqlite3.Connection) -> None:
-    """给新库和已使用中的旧库补平台管理的真实设备资产（可重复执行）。"""
-    # 原型占位编号不可能被 ADB 执行，旧库中的演示 online=1 会让工作台在线数失真。
-    conn.execute(
-        "UPDATE devices SET online=0, agent_ready=0 WHERE "
-        "UPPER(TRIM(udid)) LIKE 'AUDI-%' OR "
-        "UPPER(TRIM(udid)) LIKE 'PORSCHE-%' OR "
-        "UPPER(TRIM(udid)) LIKE 'VW-%' OR "
-        "UPPER(TRIM(udid)) LIKE 'BMW-%' OR "
-        "UPPER(TRIM(udid)) LIKE 'BENZ-%'"
+def _cleanup_placeholder_devices(conn: sqlite3.Connection) -> int:
+    """删除历史版本写入的展示设备，保留用户登记的真实设备。
+
+    OEM 前缀编号来自旧原型，不是 ADB serial；``192.0.2.0/24`` 是 RFC 5737
+    文档示例网段，也不可能是用户现场的真实台架地址。报告保存的是执行时设备快照，
+    因此这里只清理 ``devices`` 资产行，不改写或删除任何历史报告。
+    """
+    cursor = conn.execute(
+        "DELETE FROM devices WHERE "
+        "UPPER(TRIM(COALESCE(udid, ''))) LIKE 'AUDI-%' OR "
+        "UPPER(TRIM(COALESCE(udid, ''))) LIKE 'PORSCHE-%' OR "
+        "UPPER(TRIM(COALESCE(udid, ''))) LIKE 'VW-%' OR "
+        "UPPER(TRIM(COALESCE(udid, ''))) LIKE 'BMW-%' OR "
+        "UPPER(TRIM(COALESCE(udid, ''))) LIKE 'BENZ-%' OR "
+        "TRIM(COALESCE(udid, '')) LIKE '192.0.2.%'"
     )
-    for name, brand, serial, resolution, os_name, online, agent_ready, locale in MANAGED_DEVICE_ASSETS:
-        exists = conn.execute(
-            "SELECT id FROM devices WHERE TRIM(udid) = ? ORDER BY id LIMIT 1", (serial,)).fetchone()
-        if exists:
-            # 名称、品牌、在线状态和历史画像均属于用户/运行时数据，不由迁移覆盖。
-            # 仅刷新可靠的静态兜底字段，并只在未配置时补默认语言。
-            conn.execute(
-                "UPDATE devices SET resolution=?, os=?, "
-                "expected_locale=CASE WHEN expected_locale IS NULL OR TRIM(expected_locale)='' "
-                "THEN ? ELSE expected_locale END WHERE id=?",
-                (resolution, os_name, locale, exists["id"]),
-            )
-            continue
-        conn.execute(
-            "INSERT INTO devices(name,brand,udid,resolution,os,online,agent_ready,expected_locale)"
-            " VALUES(?,?,?,?,?,?,?,?)",
-            (name, brand, serial, resolution, os_name, online, agent_ready, locale))
+    return cursor.rowcount
 
 
 def init_db():
@@ -323,11 +294,9 @@ def init_db():
     try:
         conn.executescript(SCHEMA)
         _migrate(conn)                          # 旧库补列（新库上面已建全，这里为空操作）
+        _cleanup_placeholder_devices(conn)      # 清理由历史版本写入的原型/文档示例设备
         conn.commit()
         if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]:
-            # 旧库不能因已有 users 就跳过新增的真实设备资产。
-            _ensure_managed_device_assets(conn)
-            conn.commit()
             return
         now = datetime.now()
         ts = now.strftime("%Y-%m-%d %H:%M")
@@ -359,11 +328,6 @@ def init_db():
 
         _seed_reports(conn, now)
 
-        conn.executemany(
-            "INSERT INTO devices(name,brand,udid,resolution,os,online,agent_ready,expected_locale)"
-            " VALUES(?,?,?,?,?,?,?,?)",
-            SEED_DEVICES)
-        _ensure_managed_device_assets(conn)
         conn.executemany(
             "INSERT INTO apps(name,package,activity,version,account) VALUES(?,?,?,?,?)", SEED_APPS)
 
