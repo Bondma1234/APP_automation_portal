@@ -127,3 +127,17 @@
 @media (max-width:560px){
   .jdo .device-form-grid,.jdo .device-form-grid + .device-form-grid{grid-template-columns:1fr;}
 }
+.voice-module-shell {
+  width: 100%;
+  min-height: 0;
+}
+
+.voice-module-frame {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 142px);
+  min-height: 640px;
+  border: 0.5px solid var(--color-border-tertiary);
+  border-radius: var(--border-radius-lg);
+  background: #f4f6f3;
+}

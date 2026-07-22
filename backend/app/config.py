@@ -17,6 +17,30 @@ DB_PATH = DATA_DIR / "jdo.db"                           # 删除此文件可重�
 FRONTEND_DIR = PROJECT_ROOT / "frontend"                # 免构建静态前端
 FRAMEWORK_DIR = PROJECT_ROOT / "framework"              # pytest 测试框架（脚本作者产出）
 
+# ---------- 语音测试子模块 ----------
+# 大体积音频、车机日志和历史报告属于运行时数据，不进入 Gerrit。旧平台目录仅作为
+# 平滑迁移期间的只读数据源；新生成内容全部写入 backend/data/voice-test。
+VOICE_TEST_FRONTEND_DIR = FRONTEND_DIR / "voice-test"
+VOICE_TEST_DATA_DIR = Path(
+    os.getenv("JDO_VOICE_DATA_DIR", DATA_DIR / "voice-test")
+).resolve()
+VOICE_TEST_AUDIO_DIR = VOICE_TEST_DATA_DIR / "generated-audio"
+VOICE_TEST_EVIDENCE_DIR = VOICE_TEST_DATA_DIR / "evidence"
+VOICE_TEST_REPORTS_DIR = VOICE_TEST_DATA_DIR / "reports"
+VOICE_TEST_LEGACY_ROOT = Path(
+    os.getenv("JDO_VOICE_LEGACY_ROOT", PROJECT_ROOT.parent / "voice-test-platform")
+).resolve()
+VOICE_TEST_LEGACY_AUDIO_DIR = VOICE_TEST_LEGACY_ROOT / "assets" / "generated-audio"
+VOICE_TEST_LEGACY_EVIDENCE_DIR = VOICE_TEST_LEGACY_ROOT / "evidence"
+VOICE_TEST_LEGACY_REPORTS_DIR = VOICE_TEST_LEGACY_ROOT / "reports"
+VOICE_DOMAIN_ALLOWED_HOSTS = tuple(
+    host.strip().lower()
+    for host in os.getenv(
+        "JDO_VOICE_DOMAIN_ALLOWED_HOSTS", "plugin-approval.jdocloud.com"
+    ).split(",")
+    if host.strip()
+)
+
 # ---------- 服务 ----------
 # 默认仅监听本机；需要局域网访问时由部署环境显式覆盖。
 HOST = (os.getenv("JDO_HOST") or "").strip() or "127.0.0.1"

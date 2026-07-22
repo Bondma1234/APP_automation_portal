@@ -84,6 +84,14 @@ git push origin HEAD:refs/for/master
 - 真机执行直接使用 pytest 产生的 Allure Results；模拟或历史数据可按明细合成，HTML 生成后缓存并由平台同源托管。
 - 支持单条报告永久删除。删除前使用与现有设计一致的确认弹窗，后端在报告级锁内删除报告、用例明细及独占的 Allure Results/HTML，避免与后台生成任务竞争。
 
+### 语音测试
+
+- “测试管理 → 语音测试”集成正式语料库、神经语音播放、落域接口校验、ADB 实车语音测试和语音历史报告。
+- 语音前端与 `/api/voice-test/*` 接口均由当前 FastAPI 进程托管，不需要再启动原语音平台的 Node 服务或 8080 端口。
+- 新生成音频、车机日志与语音报告统一写入 `backend/data/voice-test/`，属于运行时数据，不进入 Gerrit。
+- 迁移期间可通过 `JDO_VOICE_LEGACY_ROOT` 指向旧语音平台目录，只读复用历史音频和报告；未配置或目录不存在时不影响新平台运行。
+- 落域接口域名默认仅允许 `plugin-approval.jdocloud.com`，可通过 `JDO_VOICE_DOMAIN_ALLOWED_HOSTS` 配置逗号分隔的受信任域名。
+
 ### 前端体验
 
 - 使用 `#/dash`、`#/reports` 等 hash 路由；刷新、浏览器后退/前进和复制当前地址都能恢复对应模块及路由参数。
@@ -109,6 +117,7 @@ git push origin HEAD:refs/for/master
 │  ├─ favicon.svg            # 浏览器标签页图标
 │  ├─ css/                   # 设计 token 与组件样式
 │  ├─ js/                    # API、状态、主题、hash 路由和模块视图
+│  ├─ voice-test/            # 同源托管的语音测试前端与正式语料数据
 │  └─ vendor/                # 本地化 Chart.js 与 Tabler 图标字体
 ├─ framework/                # 仓库内 pytest + uiautomator2 建议框架
 ├─ doc/                      # 需求、架构、上下文、执行验收和脚本规范

@@ -161,7 +161,7 @@ export async function render() {
       <select id="rApp" style="${ctl}width:125px;">${appOpts}</select>
       <select id="rBrand" style="${ctl}width:115px;">${brOpts}</select>
       <select id="rStatus" style="${ctl}width:120px;">${stOpts}</select>${btn('查询', 'ti-search', 1, 'rQuery')}
-    </div><div>${btn('导出 Excel', 'ti-file-export', 0, 'rExport')}</div></div>`;
+    </div><div style="display:flex;gap:8px;">${btn('语音测试报告', 'ti-microphone', 0, 'rVoiceReports')}${btn('导出 Excel', 'ti-file-export', 0, 'rExport')}</div></div>`;
 
   let body = reports.length ? '' : '<tr><td colspan="10" class="sub" style="text-align:center;padding:18px;">无匹配报告</td></tr>';
   reports.forEach((r, i) => {
@@ -253,6 +253,7 @@ function detail(r) {
 
 export function init() {
   const el = root();
+  el.querySelector('#rVoiceReports')?.addEventListener('click', () => go('voice', { view: 'report' }));
   el.querySelector('#rQuery').addEventListener('click', () => {
     store.repFilter = {
       from: el.querySelector('#rFrom').value, to: el.querySelector('#rTo').value,

@@ -3,3 +3,4 @@ fastapi>=0.110
 uvicorn>=0.29
 python-multipart>=0.0.9   # 文件上传表单解析
 openpyxl>=3.1             # Excel 导入/导出/模板
+edge-tts>=7.0             # 语料与唤醒词神经语音生成
