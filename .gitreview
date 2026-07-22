@@ -1,0 +1,5 @@
+[gerrit]
+host=jdo-gerrit.aijidou.com
+port=29418
+project=jdo-test-platform
+defaultbranch=master

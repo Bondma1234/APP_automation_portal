@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# 本地环境与凭据
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 运行时数据（删除 backend/data/jdo.db 可重置为种子库）
+backend/data/
+
+# 测试产物（Allure 结果 / 失败现场）
+reports/
+allure-results/
+allure-report/
+allure-html/
+*.log
+
+# IDE / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# 开发工具本机配置（launch.json 共享，local 设置不进库）
+.claude/settings.local.json
