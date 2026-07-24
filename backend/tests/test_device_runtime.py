@@ -71,8 +71,8 @@ def test_new_database_does_not_seed_any_device(isolated_paths):
 
 
 @pytest.mark.parametrize(("raw", "normalized"), [
-    ("192.168.2.110", "192.168.2.110:5555"),
-    ("192.168.2.110:5566", "192.168.2.110:5566"),
+    ("198.51.100.110", "198.51.100.110:5555"),
+    ("198.51.100.110:5566", "198.51.100.110:5566"),
     ("R58M1234ABC", "R58M1234ABC"),
     ("emulator-5554", "emulator-5554"),
 ])
@@ -81,11 +81,11 @@ def test_normalize_adb_serial(raw, normalized):
 
 
 @pytest.mark.parametrize("raw", [
-    "192.168.2.1110:5555",
-    "192.168.2.110:0",
-    "192.168.2.110:65536",
-    "192.168.2.110:not-a-port",
-    "192.168.2.110:5555:extra",
+    "198.51.100.1110:5555",
+    "198.51.100.110:0",
+    "198.51.100.110:65536",
+    "198.51.100.110:not-a-port",
+    "198.51.100.110:5555:extra",
 ])
 def test_normalize_adb_serial_rejects_invalid_ipv4_endpoint(raw):
     with pytest.raises(ValueError):
@@ -96,21 +96,21 @@ def test_create_device_normalizes_bare_ipv4_and_prevents_equivalent_duplicate(
         isolated_paths):
     db.init_db()
     device_id = resource_service.create_device(
-        "奥迪 MMI 台架", "奥迪", "192.168.2.110")['id']
+        "奥迪 MMI 台架", "奥迪", "198.51.100.110")['id']
 
     with closing(db.get_conn()) as conn:
         stored = conn.execute("SELECT udid FROM devices WHERE id=?", (device_id,)).fetchone()
-    assert stored["udid"] == "192.168.2.110:5555"
+    assert stored["udid"] == "198.51.100.110:5555"
 
     with pytest.raises(ValueError, match="已登记"):
         resource_service.create_device(
-            "重复台架", "奥迪", "192.168.2.110:5555")
+            "重复台架", "奥迪", "198.51.100.110:5555")
 
 
 def test_probe_connects_normalized_bare_ipv4_device(isolated_paths, monkeypatch):
     db.init_db()
     device_id = resource_service.create_device(
-        "奥迪 MMI 台架", "奥迪", "192.168.2.110")['id']
+        "奥迪 MMI 台架", "奥迪", "198.51.100.110")['id']
     calls = []
 
     class Proc:
@@ -130,8 +130,8 @@ def test_probe_connects_normalized_bare_ipv4_device(isolated_paths, monkeypatch)
     result = resource_service.probe_device(device_id)
 
     assert result["online"] is True
-    assert calls[0] == ["adb", "connect", "192.168.2.110:5555"]
-    assert calls[1] == ["adb", "-s", "192.168.2.110:5555", "get-state"]
+    assert calls[0] == ["adb", "connect", "198.51.100.110:5555"]
+    assert calls[1] == ["adb", "-s", "198.51.100.110:5555", "get-state"]
 
 
 def test_existing_database_removes_placeholders_but_keeps_real_devices_and_reports(
@@ -147,7 +147,7 @@ def test_existing_database_removes_placeholders_but_keeps_real_devices_and_repor
         conn.execute(
             "INSERT INTO devices(name,brand,udid,resolution,os,online,agent_ready)"
             " VALUES(?,?,?,?,?,?,?)",
-            ("真实网络设备", "奥迪", "192.168.2.32:5555", "1920×816", "AAOS 14", 1, 1),
+            ("网络设备 fixture", "奥迪", "198.51.100.32:5555", "1920×816", "AAOS 14", 1, 1),
         )
         real_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
         conn.execute(
@@ -195,8 +195,8 @@ def test_existing_database_removes_placeholders_but_keeps_real_devices_and_repor
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(devices)")}
 
     assert len(rows) == 2
-    assert {row["udid"] for row in rows} == {"192.168.2.32:5555", "R58M1234ABC"}
-    assert next(row for row in rows if row["id"] == real_id)["name"] == "真实网络设备"
+    assert {row["udid"] for row in rows} == {"198.51.100.32:5555", "R58M1234ABC"}
+    assert next(row for row in rows if row["id"] == real_id)["name"] == "网络设备 fixture"
     assert report["device_id"] == placeholder_id
     assert report["device_name"] == "文档地址"
     assert report["device_serial"] == "192.0.2.32:5555"
@@ -207,7 +207,7 @@ def test_existing_database_removes_placeholders_but_keeps_real_devices_and_repor
 def test_list_devices_prefers_current_serial_over_stale_preflight(isolated_paths):
     db.init_db()
     device_id = resource_service.create_device(
-        "真实台架", "奥迪", "192.168.2.32:5555", "zh-CN")["id"]
+        "测试台架", "奥迪", "198.51.100.32:5555", "zh-CN")["id"]
     with closing(db.get_conn()) as conn:
         conn.execute(
             "UPDATE devices SET last_preflight_json=? WHERE id=?",
@@ -222,15 +222,15 @@ def test_list_devices_prefers_current_serial_over_stale_preflight(isolated_paths
     primary = next(item for item in resource_service.list_devices()
                    if item["id"] == device_id)
 
-    assert primary["udid"] == "192.168.2.32:5555"
-    assert primary["runtime"]["serial"] == "192.168.2.32:5555"
+    assert primary["udid"] == "198.51.100.32:5555"
+    assert primary["runtime"]["serial"] == "198.51.100.32:5555"
 
 
 def test_update_device_only_clears_snapshots_when_serial_changes(isolated_paths):
     db.init_db()
     device_id = resource_service.create_device(
-        "真实台架", "奥迪", "192.168.2.32:5555", "zh-CN")["id"]
-    preflight = json.dumps({"status": "passed", "device": {"serial": "192.168.2.32:5555"}})
+        "测试台架", "奥迪", "198.51.100.32:5555", "zh-CN")["id"]
+    preflight = json.dumps({"status": "passed", "device": {"serial": "198.51.100.32:5555"}})
     probe = json.dumps({"status": "passed", "runtime": {"model": "MMI"}})
     with closing(db.get_conn()) as conn:
         conn.execute(
@@ -241,7 +241,7 @@ def test_update_device_only_clears_snapshots_when_serial_changes(isolated_paths)
 
     resource_service.update_device(
         device_id, name="同设备新名称", brand=None,
-        udid="192.168.2.32:5555", expected_locale=None,
+        udid="198.51.100.32:5555", expected_locale=None,
     )
     with closing(db.get_conn()) as conn:
         same_device = conn.execute(
@@ -251,13 +251,13 @@ def test_update_device_only_clears_snapshots_when_serial_changes(isolated_paths)
     assert same_device["last_probe_json"] == probe
 
     resource_service.update_device(
-        device_id, name=None, brand=None, udid="192.168.2.90:5555", expected_locale=None,
+        device_id, name=None, brand=None, udid="198.51.100.90:5555", expected_locale=None,
     )
     with closing(db.get_conn()) as conn:
         changed_device = conn.execute(
             "SELECT udid,last_preflight_json,last_probe_json FROM devices WHERE id=?", (device_id,)
         ).fetchone()
-    assert changed_device["udid"] == "192.168.2.90:5555"
+    assert changed_device["udid"] == "198.51.100.90:5555"
     assert changed_device["last_preflight_json"] is None
     assert changed_device["last_probe_json"] is None
 
@@ -375,12 +375,12 @@ def test_probe_persists_system_runtime_separately_and_list_devices_uses_it(
         isolated_paths, monkeypatch):
     db.init_db()
     device_id = resource_service.create_device(
-        "真实台架", "奥迪", "192.168.2.89:5555", "zh-CN")["id"]
+        "测试台架", "奥迪", "198.51.100.89:5555", "zh-CN")["id"]
     with closing(db.get_conn()) as conn:
         preflight = {
             "status": "passed",
             "checked_at": "2026-07-13T10:00:00",
-            "device": {"id": device_id, "serial": "192.168.2.89:5555"},
+            "device": {"id": device_id, "serial": "198.51.100.89:5555"},
             "runtime": {
                 "package": "com.jidouauto.media",
                 "version": "CL54.26.225",

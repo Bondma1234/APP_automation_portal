@@ -12,14 +12,42 @@ def test_theme_switch_does_not_rebuild_execution_center():
     assert "initThemeBar(() => go(getCurrentKey()))" not in source
 
 
-def test_terminal_job_is_retained_for_page_restore():
+def test_active_job_is_authoritative_and_terminal_job_stays_context_scoped():
     source = _source("js/views/exec.js")
     assert "const LAST_JOB_STORAGE_KEY = 'jdo.lastJobId';" in source
     assert "sessionStorage.setItem(LAST_JOB_STORAGE_KEY, activeJobId);" in source
-    assert "[LAST_JOB_STORAGE_KEY, LAST_JOB_CONTEXT_KEY]" in source
     assert "const ACTIVE_JOB_CONTEXT_KEY = 'jdo.activeJobContext';" in source
+    assert "function readStoredActiveJob()" in source
+    assert "storedActive.id" in source
+    assert "readStoredLastJob(pageContext)" in source
     assert "storedContext === context" in source
+    assert "executionContextFromProgress(" in source
     assert "clearStoredJobIds();" in source
+
+
+def test_execution_restore_discovers_backend_jobs_and_tracks_job_in_route():
+    source = _source("js/views/exec.js")
+    assert "api.get('/api/run/active')" in source
+    assert "payload?.jobs || payload?.items || payload?.rows" in source
+    assert "let recoveryCandidate = routeJobId" in source
+    assert ": (storedActive.id ? { ...storedActive" in source
+    assert "const pool = matches.length ? matches : (allowGlobal ? jobs : []);" in source
+    assert "discoverActiveJob(" in source
+    assert "!routeContext" in source
+    assert "recoveryCandidate?.count > 1" in source
+    assert "syncRecoveredRoute(recoveredContext, recoveryCandidate.id);" in source
+    assert "replaceRouteParams({ scriptId: parsed.scriptId, task: null, job: jobId });" in source
+    assert "replaceRouteParams({ scriptId: null, task: parsed.task, job: jobId });" in source
+    assert "syncRecoveredRoute(executionContext, jobId);" in source
+
+
+def test_recovered_snapshot_is_painted_before_exactly_one_poll_loop_is_started():
+    source = _source("js/views/exec.js")
+    restore = source[source.index("function restoreJob(progress)"):]
+    assert restore.index("applyProgress(progress);") < restore.index("beginPolling(activeJobId);")
+    assert "if (recoveredProgress) restoreJob(recoveredProgress);" in source
+    assert "const generation = pollGeneration;" in source
+    assert "if (generation !== pollGeneration) return;" in source
 
 
 def test_refresh_restores_hash_route_instead_of_forcing_dashboard():
@@ -40,8 +68,9 @@ def test_execution_context_is_encoded_in_route():
     assert "go('exec', { scriptId: b.dataset.id });" in scripts
     assert "go('exec', { task: l.dataset.name });" in tasks
     assert "const routeScriptRaw = getRouteParam('scriptId');" in execution
-    assert "routeScriptId ? api.get('/api/scripts') : api.get('/api/tasks')" in execution
-    assert "replaceRouteParams({ task: taskSelect.value })" in execution
+    assert "effectiveScriptId ? api.get('/api/scripts') : api.get('/api/tasks')" in execution
+    assert "task: taskSelect.value," in execution
+    assert "job: null," in execution
     assert "const isCurrentRender = () => generation === renderGeneration && isNavigationCurrent(navigation);" in execution
     assert "if (!isCurrentRender()) return '';" in execution
 

@@ -38,6 +38,18 @@ _FALLBACK_ROWS = [
 ]
 
 
+def _now_iso() -> str:
+    return datetime.now().isoformat(timespec="milliseconds")
+
+
+def _touch(job: dict) -> None:
+    job["updated_at"] = _now_iso()
+
+
+def _public_snapshot(job: dict) -> dict:
+    return copy.deepcopy({k: v for k, v in job.items() if not k.startswith("_")})
+
+
 def device_runtime_states() -> dict[str, str]:
     return device_queue.snapshot()
 
@@ -192,8 +204,10 @@ def _launch(rows: list, framework: str, script: dict | None, brands: list[str],
             logs.append(f"› 已选择 {target['name']} ({target['serial']})，等待环境预检")
         else:
             logs.append(f"› {target['brand']} 未登记真机（旧客户端兼容演示模式）")
+    now = _now_iso()
     job = {
         "id": job_id, "task": source.get("task") or source.get("script", ""),
+        "created_at": now, "updated_at": now,
         "brands": [t["column"] for t in targets], "devices": [
             {"id": t["id"], "name": t["name"], "brand": t["brand"],
              "serial": t["serial"], "column": t["column"], "mode": t["mode"]}
@@ -246,7 +260,26 @@ def get_progress(job_id: str):
         job = _jobs.get(job_id)
         if not job:
             return None
-        return copy.deepcopy({k: v for k, v in job.items() if not k.startswith("_")})
+        return _public_snapshot(job)
+
+
+def list_active_jobs(include_terminal: bool = False) -> list[dict]:
+    """返回可恢复的公开 job 快照；默认不包含已经结束的任务。"""
+    with _lock:
+        snapshots = [
+            _public_snapshot(job)
+            for job in _jobs.values()
+            if include_terminal or job.get("status") not in _JOB_TERMINAL
+        ]
+    return sorted(
+        snapshots,
+        key=lambda job: (
+            job.get("updated_at") or "",
+            job.get("created_at") or "",
+            job.get("id") or "",
+        ),
+        reverse=True,
+    )
 
 
 def cancel(job_id: str):
@@ -271,6 +304,7 @@ def cancel(job_id: str):
         for column, state in job.get("device_states", {}).items():
             if state.get("status") not in _JOB_TERMINAL | {"completed"}:
                 job["device_states"][column] = {**state, "status": "cancelling"}
+        _touch(job)
         event.set()
         return {"accepted": True, "status": "cancelling"}
 
@@ -289,6 +323,7 @@ def _set_device_state(job: dict, target: dict, status: str, **extra) -> None:
             job["status"] = status
         elif status == "queued" and not any(s in {"preflight", "running"} for s in active):
             job["status"] = "queued"
+        _touch(job)
 
 
 def _mark(job: dict, ci: int, bi: int, state: str, count_done: bool = False,
@@ -313,6 +348,7 @@ def _mark(job: dict, ci: int, bi: int, state: str, count_done: bool = False,
             job["case_counts"][state] += 1
             job["functional_cases_completed"] = sum(job["case_counts"][s]
                                                      for s in ("passed", "failed", "skipped", "xfailed"))
+        _touch(job)
 
 
 def _record_execution(job: dict, bi: int, result: dict) -> None:
@@ -331,6 +367,7 @@ def _record_execution(job: dict, bi: int, result: dict) -> None:
                 job["counts"][state] += 1
                 if state in {"passed", "failed", "skipped", "xfailed"}:
                     job["pytest_nodes_completed"] += 1
+        _touch(job)
 
 
 def _mark_for(job: dict):
@@ -342,6 +379,7 @@ def _log_for(job: dict):
     def add_log(text: str):
         with _lock:
             job["logs"].append(text)
+            _touch(job)
     return add_log
 
 
@@ -385,6 +423,7 @@ def _run_job(job: dict, rows: list) -> None:
                           f"功能用例 {case_counts['passed']} 通过 / {case_counts['failed']} 失败 / "
                           f"{case_counts['blocked']} 阻塞 / {case_counts['timeout']} 超时 / "
                           f"{case_counts['cancelled']} 取消 / {case_counts['not_run']} 未执行")
+        _touch(job)
     _persist_reports(job, rows, elapsed)
 
 
@@ -476,6 +515,7 @@ def _run_target(job: dict, rows: list, target: dict, bi: int) -> None:
                              "summary": f"环境预检异常：{reason}", "error": reason}
             with _lock:
                 job["preflight"][target["column"]] = preflight
+                _touch(job)
             if job["_cancel_event"].is_set():
                 _cancel_target(job, rows, target, bi, "环境预检阶段", cleanup_remote=True)
                 return

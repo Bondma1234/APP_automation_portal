@@ -247,7 +247,7 @@ function editDevice(device) {
         </label>
         <label class="device-form-field">
           <span class="mdlab">台架地址 <span class="device-form-label-note">（可直接填写 IP）</span></span>
-          <input id="devSerial" value="${esc(device?.serial || '')}" placeholder="如 192.168.2.110 或 192.168.2.110:5555">
+          <input id="devSerial" value="${esc(device?.serial || '')}" placeholder="如 198.51.100.110 或 198.51.100.110:5555">
         </label>
       </div>
       <div class="device-form-grid">

@@ -33,5 +33,5 @@ allure-html/
 Thumbs.db
 Desktop.ini
 
-# Claude Code 本机配置（launch.json 共享，local 设置不进库）
+# 开发工具本机配置（launch.json 共享，local 设置不进库）
 .claude/settings.local.json

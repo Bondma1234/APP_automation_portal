@@ -1,5 +1,19 @@
 /* 通用组件样式（原样迁移自原型，类名/数值勿改 —— 对齐原型观感的基准） */
 
+/*
+ * 使用新的统一缓存键覆盖 vendor 字体声明，确保首屏 preload 可以被复用。
+ * 字体未就绪时先隐藏私有区字形，避免回退字体把图标画成“X”缺字框。
+ */
+@font-face{
+  font-family:"jdo-tabler-icons";
+  font-style:normal;
+  font-weight:400;
+  font-display:block;
+  src:url("../vendor/fonts/tabler-icons.woff2?v=3.5.0-jdo1") format("woff2");
+}
+.jdo .ti{font-family:"jdo-tabler-icons" !important;}
+html:not(.icon-font-ready) .jdo .ti::before{visibility:hidden;}
+
 /* 侧边栏：分组标签 + 导航按钮 */
 .jdo .glab{font-size:11px;color:var(--color-text-tertiary);padding:10px 10px 4px;letter-spacing:0.04em;}
 .jdo .sbtn{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:7px 10px;border-radius:var(--border-radius-md);cursor:pointer;color:var(--color-text-secondary);border:none;background:transparent;text-align:left;width:100%;}
@@ -126,4 +140,18 @@
 
 @media (max-width:560px){
   .jdo .device-form-grid,.jdo .device-form-grid + .device-form-grid{grid-template-columns:1fr;}
+}
+.voice-module-shell {
+  width: 100%;
+  min-height: 0;
+}
+
+.voice-module-frame {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 142px);
+  min-height: 640px;
+  border: 0.5px solid var(--color-border-tertiary);
+  border-radius: var(--border-radius-lg);
+  background: #f4f6f3;
 }

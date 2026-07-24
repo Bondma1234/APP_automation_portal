@@ -13,11 +13,12 @@ import * as devices from './views/devices.js';
 import * as apps from './views/apps.js';
 import * as sched from './views/sched.js';
 import * as settings from './views/settings.js';
+import * as voice from './views/voice.js';
 
 // 侧边栏 5 分组 11 模块（与原型一致，顺序即展示顺序）
 export const groups = [
   ['概览', [['dash', '工作台', 'ti-layout-dashboard']]],
-  ['测试管理', [['cases', '测试用例', 'ti-list-check'], ['scripts', '脚本管理', 'ti-file-code'], ['tasks', '测试任务', 'ti-clipboard-list']]],
+  ['测试管理', [['cases', '测试用例', 'ti-list-check'], ['scripts', '脚本管理', 'ti-file-code'], ['tasks', '测试任务', 'ti-clipboard-list'], ['voice', '语音测试', 'ti-microphone']]],
   ['执行与结果', [['exec', '执行中心', 'ti-player-play'], ['reports', '测试报告', 'ti-report'], ['cov', '覆盖率看板', 'ti-chart-bar']]],
   ['资源', [['devices', '设备管理', 'ti-devices'], ['apps', '应用管理', 'ti-apps']]],
   ['系统', [['sched', '定时调度', 'ti-clock'], ['settings', '系统设置', 'ti-settings']]],
@@ -25,7 +26,7 @@ export const groups = [
 
 const VIEWS = {
   dash: dashboard, cases, scripts, tasks, exec, reports,
-  cov: coverage, devices, apps, sched, settings,
+  cov: coverage, devices, apps, sched, settings, voice,
 };
 
 const DEFAULT_KEY = 'dash';

@@ -1,8 +1,8 @@
 """JDO 车机自动化测试平台 —— FastAPI 入口。
 
-启动：cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port 8770
-访问：http://127.0.0.1:8770 （后端同时托管 frontend/ 静态前端，天然同源无跨域）
-⚠️ 端口 8765 被并行的 Codex 平台占用，本平台固定 8770。
+启动：运行项目根目录 start.bat；默认访问 http://127.0.0.1:8770
+监听地址和端口可通过 JDO_HOST / JDO_PORT 环境变量覆盖。
+后端同时托管 frontend/ 静态前端，天然同源无跨域。
 """
 import mimetypes
 from pathlib import Path
@@ -47,6 +47,11 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 def startup():
     db.init_db()   # 建库建表 + 首次种子数据（幂等）
     try:
+        from .services import voice_test_service
+        voice_test_service.init_runtime()
+    except Exception:
+        pass
+    try:
         from .services import scanner
         scanner.sync_framework_scripts()   # 仓库框架脚本纳入覆盖率（无框架目录时为空操作）
     except Exception:
@@ -64,6 +69,13 @@ for r in all_routers:
 # Allure HTML 静态托管（须在 "/" 兜底挂载之前注册）：/allure/<报告id>/index.html
 config.ALLURE_HTML_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/allure", StaticFiles(directory=config.ALLURE_HTML_DIR, html=True), name="allure")
+
+# 语音测试前端由同一 FastAPI 进程托管；其 API 和运行时文件路由已在上方注册。
+app.mount(
+    "/voice-test",
+    NoCacheStaticFiles(directory=config.VOICE_TEST_FRONTEND_DIR, html=True),
+    name="voice-test",
+)
 
 # 静态前端挂在最后：/api/* 之外的路径都由前端接管（html=True 使 / 返回 index.html）
 app.mount("/", NoCacheStaticFiles(directory=config.FRONTEND_DIR, html=True), name="frontend")

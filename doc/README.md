@@ -1,6 +1,6 @@
 # JDO 车机自动化测试平台：文档索引
 
-> 最后整理：2026-07-15。本文是文档导航；当前可运行能力与启动方式以项目根目录的 [README](../README.md) 和实际代码为准。
+> 最后整理：2026-07-24。本文是文档导航；当前可运行能力与启动方式以项目根目录的 [README](../README.md) 和实际代码为准。
 
 ## 快速进入项目
 
@@ -10,14 +10,16 @@
 4. 执行链路开发或验收前，阅读 [执行引擎修复与验收](执行引擎修复与验收.md)。
 5. 编写或接入自动化脚本前，阅读 [脚本框架规范](脚本框架规范.md)。
 
-本地启动：
+仅启动平台页面与 API：
 
 ```powershell
 python -m pip install -r backend\requirements.txt
-python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8770
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8770
 ```
 
 访问 <http://127.0.0.1:8770>，默认演示账号为 `admin / 123456`。
+
+执行仓库 JDO 真机脚本或运行后端测试还需安装 `framework\requirements.txt`；ADB、Java 和 Allure CLI 分别用于设备连接、Allure HTML 生成。`start.bat` 不负责安装这些依赖。完整准备和 Gerrit 提交流程见根目录 [README](../README.md)。
 
 ## 文档清单
 
@@ -39,13 +41,15 @@ python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8770
 - 后端为 FastAPI + SQLite，分为 API、业务服务和数据层；同一服务托管免构建静态前端与 Allure HTML。
 - 前端采用 ES 模块和 hash 路由，支持页面刷新、后退/前进及带参数地址恢复。
 - 登录后刷新不会回到登录页：普通登录在当前标签页会话内保持，勾选“记住我”后可跨浏览器重启恢复，主动退出会清除状态。
-- favicon 已与平台品牌图标统一；Tabler 字体已本地化、首屏预加载并由后端返回正确 MIME 类型，解决首次进入图标显示方框的问题。
+- favicon 已与平台品牌图标统一；Tabler 字体使用一致的版本 URL 完成首屏预加载，并在字体就绪后再显示图标，解决冷启动时短暂出现“X”缺字框的问题。
 
 ### 自动化执行
 
 - 当前支持仓库内 JDO pytest/uiautomator2 框架，以及上传的 Media_automation 和 Media_automation_Zcode 框架。
+- 上传的通用 JDO `.py/.zip` 当前只支持扫描、版本管理和下载；真实执行仍固定使用仓库 `framework/testcases/`。
 - 框架适配器负责映射解析和设备注入差异，共用收集、真实设备执行、进度上报和结果落库能力。
 - 真机链路包含设备排队、环境预检、pytest 执行、超时控制、跨进程设备锁和进程树清理。
+- 执行中心离开后会停止页面轮询；返回或刷新时优先按活动 job id 恢复，浏览器没有有效记录时可通过 `GET /api/run/active` 重新发现当前进程的活动任务。
 - 执行中心支持主动终止；已完成结果保留，未完成部分标记为“已取消”，并继续生成可追溯报告。
 
 ### 报告与覆盖率
@@ -61,6 +65,10 @@ python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8770
 
 克隆后的环境会在首次启动时创建本地种子库。历史执行数据和报告需要通过受控方式迁移，不能依赖 Git 分发。
 
+当前登录层没有服务端 Session/JWT/RBAC，CORS 也尚未收紧，只适合受信任网络。默认账号、设备地址、Webhook 和运行产物不得随代码推送到 Gerrit。
+
+活动 job、进度、队列和隔离状态只存在于当前 Python 进程；活动任务发现接口不能跨服务重启、worker 或实例恢复状态。MySQL 集中化仍为未来待办，且切换前的历史报告、报告明细和既有 Allure/附件不在迁移范围。
+
 ## 文档维护约定
 
 - 功能实现、接口或运行方式发生变化时，同步更新根目录 README 和对应专题文档。
@@ -75,4 +83,4 @@ Invoke-RestMethod http://127.0.0.1:8770/api/health
 python -m pytest backend\tests -q
 ```
 
-真机执行、终止、Allure 生成和报告删除需要在隔离的测试设备及临时报告上验收。详细状态和边界条件见 [执行引擎修复与验收](执行引擎修复与验收.md)。
+真机执行、跨模块返回后的活动任务恢复、终止、Allure 生成和报告删除需要在隔离的测试设备及临时报告上验收。详细状态和边界条件见 [执行引擎修复与验收](执行引擎修复与验收.md)。

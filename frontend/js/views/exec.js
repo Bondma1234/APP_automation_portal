@@ -44,20 +44,24 @@ const STATE_META = {
   infrastructure_error: ['环境异常', 'ti-server-off', 'var(--color-background-danger)', 'var(--color-text-danger)'],
 };
 
-function readStoredJobId(context) {
+function readStoredActiveJob() {
   try {
-    const candidates = [
-      [ACTIVE_JOB_STORAGE_KEY, ACTIVE_JOB_CONTEXT_KEY],
-      [LAST_JOB_STORAGE_KEY, LAST_JOB_CONTEXT_KEY],
-    ];
-    for (const [idKey, contextKey] of candidates) {
-      const id = sessionStorage.getItem(idKey);
-      const storedContext = sessionStorage.getItem(contextKey);
-      // 兼容升级前只保存 job id 的会话；首次恢复后会补写上下文。
-      if (id && (!storedContext || storedContext === context)) return id;
-    }
-    return '';
-  } catch (_) { return ''; }
+    return {
+      id: sessionStorage.getItem(ACTIVE_JOB_STORAGE_KEY) || '',
+      context: sessionStorage.getItem(ACTIVE_JOB_CONTEXT_KEY) || '',
+    };
+  } catch (_) { return { id: '', context: '' }; }
+}
+
+function readStoredLastJob(context) {
+  try {
+    const id = sessionStorage.getItem(LAST_JOB_STORAGE_KEY) || '';
+    const storedContext = sessionStorage.getItem(LAST_JOB_CONTEXT_KEY) || '';
+    // 最近一次终态仅在当前上下文恢复；活动任务则由 readStoredActiveJob 跨上下文恢复。
+    return id && (!storedContext || storedContext === context)
+      ? { id, context: storedContext }
+      : { id: '', context: storedContext };
+  } catch (_) { return { id: '', context: '' }; }
 }
 
 function storeActiveJobId(jobId, context = '') {
@@ -86,6 +90,79 @@ function clearStoredJobIds() {
     sessionStorage.removeItem(ACTIVE_JOB_CONTEXT_KEY);
     sessionStorage.removeItem(LAST_JOB_CONTEXT_KEY);
   } catch (_) { /* ignore */ }
+}
+
+function executionContextFromProgress(progress, fallback = '') {
+  const scriptId = Number(progress?.script_id);
+  if (Number.isInteger(scriptId) && scriptId > 0) return `script:${scriptId}`;
+  const task = String(progress?.task || '').trim();
+  return task ? `task:${task}` : fallback;
+}
+
+function parseExecutionContext(context) {
+  const script = /^script:(\d+)$/.exec(String(context || ''));
+  if (script && Number(script[1]) > 0) return { type: 'script', scriptId: Number(script[1]) };
+  const task = /^task:(.*)$/.exec(String(context || ''));
+  if (task && task[1]) return { type: 'task', task: task[1] };
+  return null;
+}
+
+function jobIdOf(job) {
+  if (typeof job === 'string' || typeof job === 'number') return String(job);
+  return String(job?.id || job?.job_id || job?.job || '');
+}
+
+function activeJobsOf(payload) {
+  const rows = Array.isArray(payload)
+    ? payload
+    : (payload?.jobs || payload?.items || payload?.rows || (jobIdOf(payload) ? [payload] : []));
+  return (Array.isArray(rows) ? rows : [])
+    .filter((job) => jobIdOf(job))
+    .filter((job) => typeof job !== 'object' || !job.status || ACTIVE.has(job.status));
+}
+
+function jobTime(job) {
+  if (!job || typeof job !== 'object') return 0;
+  for (const key of ['updated_at', 'started_at', 'created_at', 'queued_at']) {
+    const value = Date.parse(job[key] || '');
+    if (Number.isFinite(value)) return value;
+  }
+  return 0;
+}
+
+async function discoverActiveJob(context = '', allowGlobal = true) {
+  try {
+    const jobs = activeJobsOf(await api.get('/api/run/active'));
+    if (!jobs.length) return null;
+    const matches = context
+      ? jobs.filter((job) => executionContextFromProgress(job) === context)
+      : [];
+    const pool = matches.length ? matches : (allowGlobal ? jobs : []);
+    if (!pool.length) return null;
+    const chosen = pool
+      .map((job, index) => ({ job, index, time: jobTime(job) }))
+      .sort((a, b) => b.time - a.time || a.index - b.index)[0]?.job;
+    return {
+      id: jobIdOf(chosen),
+      context: executionContextFromProgress(chosen, context),
+      snapshot: chosen,
+      count: jobs.length,
+    };
+  } catch (_) {
+    // 兼容尚未提供活动任务发现接口的旧服务；仍可通过 sessionStorage/URL 恢复。
+    return null;
+  }
+}
+
+function syncRecoveredRoute(context, jobId) {
+  const parsed = parseExecutionContext(context);
+  if (parsed?.type === 'script') {
+    replaceRouteParams({ scriptId: parsed.scriptId, task: null, job: jobId });
+  } else if (parsed?.type === 'task') {
+    replaceRouteParams({ scriptId: null, task: parsed.task, job: jobId });
+  } else {
+    replaceRouteParams({ job: jobId });
+  }
 }
 
 function stopPolling() {
@@ -270,63 +347,165 @@ export async function render() {
   const routeScriptRaw = getRouteParam('scriptId');
   const parsedScriptId = /^\d+$/.test(routeScriptRaw || '') ? Number(routeScriptRaw) : null;
   const routeScriptId = parsedScriptId && parsedScriptId > 0 ? parsedScriptId : null;
+  const routeTask = getRouteParam('task');
+  const routeJobId = String(getRouteParam('job') || '').trim();
+  const routeContext = routeScriptId
+    ? `script:${routeScriptId}`
+    : (routeTask ? `task:${routeTask}` : '');
+  const storedActive = readStoredActiveJob();
+
+  // 活动 job 对页面上下文具有最高优先级：从其他模块返回时不能被执行中心默认任务覆盖。
+  let recoveryCandidate = routeJobId
+    ? { id: routeJobId, context: routeContext, count: 1, source: 'route' }
+    : (storedActive.id ? { ...storedActive, count: 1, source: 'storage' } : null);
+  if (!recoveryCandidate) {
+    recoveryCandidate = await discoverActiveJob(
+      routeContext || storedActive.context,
+      !routeContext,
+    );
+    if (!isCurrentRender()) return '';
+    if (recoveryCandidate) recoveryCandidate.source = 'discovery';
+  }
+  if (recoveryCandidate?.count > 1) {
+    recoveryNotice = `检测到 ${recoveryCandidate.count} 个活动任务，已恢复最近任务 ${recoveryCandidate.id}`;
+  }
+
+  while (recoveryCandidate?.id) {
+    try {
+      recoveredProgress = await api.get(`/api/run/${encodeURIComponent(recoveryCandidate.id)}/progress`);
+      if (!isCurrentRender()) return '';
+      activeJob = recoveredProgress;
+      latestProgress = recoveredProgress;
+      const recoveredContext = executionContextFromProgress(
+        recoveredProgress,
+        recoveryCandidate.context || routeContext,
+      );
+      // 先写入活动和最近任务，再按终态只清活动标记，保证 URL 直达的终态也可再次恢复。
+      storeActiveJobId(recoveryCandidate.id, recoveredContext);
+      if (TERMINAL.has(recoveredProgress.status)) storeActiveJobId('');
+      syncRecoveredRoute(recoveredContext, recoveryCandidate.id);
+      recoveryCandidate.context = recoveredContext;
+      break;
+    } catch (err) {
+      if (!isCurrentRender()) return '';
+      if (/不存在|404|重启/i.test(err.message || '')) {
+        const staleContext = recoveryCandidate.context || routeContext;
+        const canDiscoverFallback = recoveryCandidate.source !== 'discovery';
+        clearStoredJobIds();
+        replaceRouteParams({ job: null });
+        recoveryCandidate = canDiscoverFallback
+          ? await discoverActiveJob(staleContext, !routeContext)
+          : null;
+        if (!isCurrentRender()) return '';
+        if (recoveryCandidate) {
+          recoveryCandidate.source = 'discovery';
+          recoveryNotice = recoveryCandidate.count > 1
+            ? `原任务已失效；检测到 ${recoveryCandidate.count} 个活动任务，已恢复最近任务 ${recoveryCandidate.id}`
+            : `原任务已失效，已恢复活动任务 ${recoveryCandidate.id}`;
+          continue;
+        }
+        recoveryNotice = err.message;
+        break;
+      } else {
+        // 网络短暂异常时保留 job id，禁止误发起第二个任务，后续轮询继续恢复。
+        const snapshot = recoveryCandidate.snapshot && typeof recoveryCandidate.snapshot === 'object'
+          ? recoveryCandidate.snapshot
+          : {};
+        const recoveredContext = executionContextFromProgress(
+          snapshot,
+          recoveryCandidate.context || routeContext,
+        );
+        storeActiveJobId(recoveryCandidate.id, recoveredContext);
+        syncRecoveredRoute(recoveredContext, recoveryCandidate.id);
+        recoveredProgress = {
+          ...snapshot,
+          id: recoveryCandidate.id,
+          status: snapshot.status || 'queued',
+          rows: snapshot.rows || [],
+          devices: snapshot.devices || [],
+          logs: snapshot.logs || [],
+        };
+        activeJob = recoveredProgress;
+        latestProgress = recoveredProgress;
+        recoveryNotice = `活动任务恢复暂时失败：${err.message}`;
+        recoveryCandidate.context = recoveredContext;
+        break;
+      }
+    }
+  }
+
+  const recoveredContext = executionContextFromProgress(
+    recoveredProgress,
+    recoveryCandidate?.context || '',
+  );
+  const recoveredContextInfo = parseExecutionContext(recoveredContext);
+  const effectiveScriptId = recoveredContextInfo?.type === 'script'
+    ? recoveredContextInfo.scriptId
+    : (recoveredProgress ? null : routeScriptId);
   const [rawDevices, source] = await Promise.all([
     api.get('/api/devices'),
-    routeScriptId ? api.get('/api/scripts') : api.get('/api/tasks'),
+    effectiveScriptId ? api.get('/api/scripts') : api.get('/api/tasks'),
   ]);
   if (!isCurrentRender()) return '';
-  let tasks = routeScriptId ? [] : source;
-  if (routeScriptRaw && !routeScriptId) {
+  let tasks = effectiveScriptId ? [] : source;
+  if (!recoveredProgress && routeScriptRaw && !routeScriptId) {
     replaceRouteParams({ scriptId: null });
     recoveryNotice = `无效的脚本编号「${routeScriptRaw}」，已切回按任务执行`;
   }
-  if (routeScriptId) {
-    const script = source.find((item) => Number(item.id) === routeScriptId);
-    store.execScript = script ? { id: Number(script.id), name: script.name } : null;
-    if (script) {
+  if (effectiveScriptId) {
+    const script = source.find((item) => Number(item.id) === effectiveScriptId);
+    const restoredScript = recoveredContextInfo?.type === 'script'
+      ? { id: effectiveScriptId, name: recoveredProgress?.task || `脚本 #${effectiveScriptId}` }
+      : null;
+    store.execScript = script
+      ? { id: Number(script.id), name: script.name }
+      : restoredScript;
+    if (store.execScript) {
       replaceRouteParams({ task: null });
     } else {
       replaceRouteParams({ scriptId: null });
       tasks = await api.get('/api/tasks');
       if (!isCurrentRender()) return '';
-      recoveryNotice = `脚本 #${routeScriptId} 不存在，已切回按任务执行`;
+      recoveryNotice = `脚本 #${effectiveScriptId} 不存在，已切回按任务执行`;
     }
   } else {
     store.execScript = null;
   }
   const names = tasks.map((t) => t.name);
-  const routeTask = getRouteParam('task');
-  const preferredTask = routeTask || store.execTask;
+  const recoveredTask = recoveredContextInfo?.type === 'task' ? recoveredContextInfo.task : '';
+  if (recoveredTask && !names.includes(recoveredTask)) names.unshift(recoveredTask);
+  const preferredTask = recoveredTask || routeTask || store.execTask;
   const selectedTask = preferredTask && names.includes(preferredTask) ? preferredTask : names[0];
-  if (routeTask && routeTask !== selectedTask) replaceRouteParams({ task: selectedTask || null });
+  if (!recoveredProgress && routeTask && routeTask !== selectedTask) {
+    replaceRouteParams({ task: selectedTask || null });
+  }
   store.execTask = '';
   const pageContext = store.execScript
     ? `script:${store.execScript.id}`
     : `task:${selectedTask || ''}`;
-  const storedJobId = readStoredJobId(pageContext);
-  if (storedJobId) {
+
+  // LAST 只作为当前任务/脚本上下文的终态回看，不可跨上下文抢占页面。
+  const storedLast = recoveredProgress ? { id: '' } : readStoredLastJob(pageContext);
+  if (storedLast.id) {
     try {
-      recoveredProgress = await api.get(`/api/run/${encodeURIComponent(storedJobId)}/progress`);
+      recoveredProgress = await api.get(`/api/run/${encodeURIComponent(storedLast.id)}/progress`);
       if (!isCurrentRender()) return '';
       activeJob = recoveredProgress;
       latestProgress = recoveredProgress;
+      const lastContext = executionContextFromProgress(recoveredProgress, pageContext);
+      storeActiveJobId(storedLast.id, lastContext);
       if (TERMINAL.has(recoveredProgress.status)) storeActiveJobId('');
-      else storeActiveJobId(storedJobId, pageContext);
+      syncRecoveredRoute(lastContext, storedLast.id);
     } catch (err) {
       if (!isCurrentRender()) return '';
       if (/不存在|404|重启/i.test(err.message || '')) {
         clearStoredJobIds();
         recoveryNotice = err.message;
       } else {
-        // 网络短暂异常时保留 job id，禁止误发起第二个任务，后续轮询继续恢复。
-        storeActiveJobId(storedJobId, pageContext);
-        recoveredProgress = { id: storedJobId, status: 'queued', rows: [], devices: [], logs: [] };
-        activeJob = recoveredProgress;
-        latestProgress = recoveredProgress;
-        recoveryNotice = `活动任务恢复暂时失败：${err.message}`;
+        recoveryNotice = `最近任务恢复暂时失败：${err.message}`;
       }
     }
-  } else {
+  } else if (!recoveredProgress) {
     activeJobId = '';
   }
   // 执行中心只展示已经登记真实 ADB serial 的台架；原型资产编号和其他占位记录
@@ -406,7 +585,13 @@ export function init() {
   const toTask = el.querySelector('#exToTask');
   if (toTask) toTask.addEventListener('click', () => { store.execScript = null; go('exec'); });
   const taskSelect = el.querySelector('#exTask');
-  if (taskSelect) taskSelect.addEventListener('change', () => replaceRouteParams({ task: taskSelect.value }));
+  if (taskSelect) {
+    taskSelect.addEventListener('change', () => replaceRouteParams({
+      scriptId: null,
+      task: taskSelect.value,
+      job: null,
+    }));
+  }
   if (recoveryNotice) toast(recoveryNotice);
   if (recoveredProgress) restoreJob(recoveredProgress);
 }
@@ -439,7 +624,9 @@ async function startRun() {
     latestProgress = activeJob;
     terminalHandled = false;
     cancelRequestInFlight = false;
-    storeActiveJobId(jobId, store.execScript ? `script:${store.execScript.id}` : `task:${taskName}`);
+    const executionContext = store.execScript ? `script:${store.execScript.id}` : `task:${taskName}`;
+    storeActiveJobId(jobId, executionContext);
+    syncRecoveredRoute(executionContext, jobId);
     const columns = normalizeColumns(job);
     drawMatrix(job.rows || [], columns);
     updateProgress(job, 'queued');

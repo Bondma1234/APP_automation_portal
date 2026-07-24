@@ -7,6 +7,20 @@ import { initThemeBar } from './theme.js';
 import { buildSidebar, go, getCurrentKey, restoreRoute, startRouting } from './router.js';
 import { logout, restoreLogin, showLogin } from './views/login.js';
 
+// 冷缓存下先主动加载图标字体；只有字体可用后才显示 PUA 图标字形。
+// 加载失败时保留按钮布局和文字，避免把私有区字符回退成“X”缺字框。
+function prepareIconFont() {
+  if (!document.fonts?.load) {
+    document.documentElement.classList.add('icon-font-ready');
+    return;
+  }
+  document.fonts.load('16px "jdo-tabler-icons"')
+    .then(() => document.documentElement.classList.add('icon-font-ready'))
+    .catch(() => {});
+}
+
+prepareIconFont();
+
 // ---- 顶部栏实时时钟（与原型格式一致：YYYY-MM-DDTHH:mm:ss） ----
 function pad(n) { return n < 10 ? '0' + n : '' + n; }
 function tickClock() {

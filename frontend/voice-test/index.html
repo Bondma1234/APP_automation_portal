@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>车载语音测试管理平台</title>
+    <script>
+      if (new URLSearchParams(window.location.search).get("embedded") === "1") {
+        document.documentElement.classList.add("embedded");
+      }
+    </script>
+    <link rel="stylesheet" href="./styles.css?v=20260722-integrated" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark">V</div>
+          <div>
+            <h1>语音测试平台</h1>
+            <p>Vehicle Voice QA</p>
+          </div>
+        </div>
+
+        <nav class="nav-list" aria-label="主导航">
+          <button class="nav-item active" data-view="overview">总览</button>
+          <button class="nav-item" data-view="corpus">语料库</button>
+          <button class="nav-item" data-view="domain">落域测试</button>
+          <button class="nav-item" data-view="vehicle">车机连接</button>
+          <button class="nav-item" data-view="report">报告</button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <span class="dot online"></span>
+          <span>本地演示环境</span>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">基于车载语音验收标准 v1.2</p>
+            <h2 id="view-title">总览</h2>
+          </div>
+          <div class="topbar-actions">
+            <button class="ghost-button" id="export-results">导出结果</button>
+          </div>
+        </header>
+
+        <section class="view active" id="overview">
+          <div class="metric-grid">
+            <article class="metric">
+              <span>验收项</span>
+              <strong id="metric-items">0</strong>
+              <p id="metric-priority">P0 0 / P1 0 / P2 0</p>
+            </article>
+            <article class="metric">
+              <span>测试语料</span>
+              <strong id="metric-utterances">0</strong>
+              <p id="metric-blind">盲样 0</p>
+            </article>
+            <article class="metric">
+              <span>已选语料</span>
+              <strong id="metric-plan">0</strong>
+              <p id="metric-modes">正式语料 / 落域 / 车机</p>
+            </article>
+            <article class="metric">
+              <span>最近通过率</span>
+              <strong id="metric-pass">--</strong>
+              <p id="metric-p0">失败数 0</p>
+            </article>
+          </div>
+
+          <div class="content-grid two-col">
+            <section class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>验收覆盖</h3>
+                  <p>按模块汇总正式语料覆盖量</p>
+                </div>
+              </div>
+              <div id="category-bars" class="bar-list"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>推荐流程</h3>
+                  <p>从语料筛选到实车测试和报告归档</p>
+                </div>
+              </div>
+              <ol class="flow-list">
+                <li><span>01</span>使用落域正式语料作为语料库来源</li>
+                <li><span>02</span>按模块、场景、关键词筛选语料</li>
+                <li><span>03</span>生成或选择语料对应音频</li>
+                <li><span>04</span>通过 ADB 连接车机设备</li>
+                <li><span>05</span>播放唤醒词和语料音频并采集车机日志</li>
+                <li><span>06</span>校验 ASR、意图、槽位和落域结果</li>
+                <li><span>07</span>自动保存历史报告并支持下载</li>
+              </ol>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="corpus">
+          <div class="workbench">
+            <section class="panel filter-panel">
+              <div class="panel-heading compact">
+                <h3>筛选语料</h3>
+                <button class="text-button" id="reset-filters">重置</button>
+              </div>
+
+              <label>关键词<input id="filter-search" type="search" placeholder="语料、意图、槽位" /></label>
+
+              <fieldset class="corpus-multi-field">
+                <legend>一级类别</legend>
+                <div class="corpus-multi-actions">
+                  <button class="ghost-button" type="button" data-corpus-filter-all="categories">全选类别</button>
+                  <button class="ghost-button" type="button" data-corpus-filter-clear="categories">清空类别</button>
+                </div>
+                <div class="corpus-multi-list" id="filter-category-list"></div>
+              </fieldset>
+
+              <fieldset class="corpus-multi-field">
+                <legend>语料分组</legend>
+                <div class="corpus-multi-actions">
+                  <button class="ghost-button" type="button" id="filter-group-select-all">全选分组</button>
+                  <button class="ghost-button" type="button" id="filter-group-clear">清空分组</button>
+                </div>
+                <div class="corpus-multi-list" id="filter-group-list"></div>
+              </fieldset>
+
+              <fieldset class="corpus-multi-field">
+                <legend>环境等级</legend>
+                <div class="corpus-multi-actions">
+                  <button class="ghost-button" type="button" data-corpus-filter-all="envs">全选环境</button>
+                  <button class="ghost-button" type="button" data-corpus-filter-clear="envs">清空环境</button>
+                </div>
+                <div class="corpus-multi-list" id="filter-env-list"></div>
+              </fieldset>
+
+              <fieldset class="corpus-multi-field">
+                <legend>发音位置</legend>
+                <div class="corpus-multi-actions">
+                  <button class="ghost-button" type="button" data-corpus-filter-all="positions">全选位置</button>
+                  <button class="ghost-button" type="button" data-corpus-filter-clear="positions">清空位置</button>
+                </div>
+                <div class="corpus-multi-list" id="filter-position-list"></div>
+              </fieldset>
+
+              <fieldset class="corpus-multi-field">
+                <legend>优先级</legend>
+                <div class="corpus-multi-actions">
+                  <button class="ghost-button" type="button" data-corpus-filter-all="priorities">全选优先级</button>
+                  <button class="ghost-button" type="button" data-corpus-filter-clear="priorities">清空优先级</button>
+                </div>
+                <div class="corpus-multi-list compact" id="filter-priority-list"></div>
+              </fieldset>
+
+              <fieldset class="corpus-multi-field">
+                <legend>难度标签</legend>
+                <div class="corpus-multi-actions">
+                  <button class="ghost-button" type="button" data-corpus-filter-all="difficulties">全选难度</button>
+                  <button class="ghost-button" type="button" data-corpus-filter-clear="difficulties">清空难度</button>
+                </div>
+                <div class="corpus-multi-list" id="filter-difficulty-list"></div>
+              </fieldset>
+
+              <fieldset class="corpus-multi-field">
+                <legend>盲样</legend>
+                <div class="corpus-multi-actions">
+                  <button class="ghost-button" type="button" data-corpus-filter-all="blinds">全选盲样</button>
+                  <button class="ghost-button" type="button" data-corpus-filter-clear="blinds">清空盲样</button>
+                </div>
+                <div class="corpus-multi-list compact" id="filter-blind-list"></div>
+              </fieldset>
+
+              <div class="button-row">
+                <button class="ghost-button" id="select-filtered">选择当前结果</button>
+                <button class="ghost-button" id="clear-corpus-selection">清空选择</button>
+                <button class="primary-button" id="run-corpus-real">车机实测选中</button>
+              </div>
+            </section>
+
+            <section class="panel table-panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>语料库</h3>
+                  <p id="corpus-count">0 条结果</p>
+                </div>
+                <div class="segmented" role="group" aria-label="语料视图">
+                  <button class="active" data-density="compact">紧凑</button>
+                  <button data-density="detail">详情</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th><input id="toggle-page" type="checkbox" aria-label="选择当前页" /></th>
+                      <th>编号</th>
+                      <th>语料文本</th>
+                      <th>音频</th>
+                      <th>一级类别</th>
+                      <th>环境</th>
+                      <th>位置</th>
+                      <th>优先级</th>
+                      <th>难度</th>
+                      <th>盲样</th>
+                    </tr>
+                  </thead>
+                  <tbody id="corpus-table"></tbody>
+                </table>
+              </div>
+              <div class="pager">
+                <button class="ghost-button" id="prev-page">上一页</button>
+                <span id="page-info">1 / 1</span>
+                <button class="ghost-button" id="next-page">下一页</button>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="audio">
+          <div class="content-grid two-col">
+            <section class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>音频资产</h3>
+                  <p>展示语料对应的 TTS、真人或噪声混合音频</p>
+                </div>
+              </div>
+              <div class="upload-box">
+                <input id="audio-files" type="file" accept="audio/*" multiple />
+                <label for="audio-files">上传语音文件</label>
+                <p>支持 wav、mp3、m4a。上传后可继续绑定到测试语料。</p>
+              </div>
+              <div class="audio-controls">
+                <label>搜索音频<input id="audio-search" type="search" placeholder="编号、语料文本、意图" /></label>
+                <label>音频状态/类型<select id="audio-kind"></select></label>
+                <label>一级类别<select id="audio-category"></select></label>
+                <label>环境等级<select id="audio-env-filter"></select></label>
+              </div>
+              <div class="audio-actionbar">
+                <span id="audio-count">0 条音频</span>
+                <div class="button-row">
+                  <button class="ghost-button" id="audio-select-filtered">选择当前结果</button>
+                  <button class="ghost-button" id="audio-clear-selected">取消选择</button>
+                  <button class="primary-button" id="audio-add-selected">执行选中语料</button>
+                </div>
+              </div>
+              <div id="audio-list" class="audio-list empty-state">暂无音频资产。</div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>模拟参数</h3>
+                  <p>用于标记或生成音频测试条件</p>
+                </div>
+              </div>
+              <div class="config-grid">
+                <label>声源位置<select id="audio-position"><option>主驾</option><option>副驾</option><option>后排左</option><option>后排右</option><option>全车</option></select></label>
+                <label>环境噪声<select id="audio-noise"><option>L1 静态安静</option><option>L2 中等噪声</option><option>L3 高噪声</option><option>L4 极端噪声</option><option>L5 多人同源</option></select></label>
+                <label>发音人<select id="speaker-profile"><option>普通话男声</option><option>普通话女声</option><option>儿童发音人</option><option>老年发音人</option><option>方言口音</option></select></label>
+                <label>播放次数<input id="repeat-count" type="number" min="1" max="100" value="3" /></label>
+                <label>播放间隔 ms<input id="play-gap" type="number" min="0" value="1500" /></label>
+                <label>输出声压 dB<input id="sound-level" type="number" min="30" max="90" value="65" /></label>
+              </div>
+              <button class="ghost-button wide" id="preview-tts">朗读当前选中语料</button>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="domain">
+          <div class="domain-layout">
+            <section class="panel domain-filter-panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>落域语料</h3>
+                  <p id="domain-corpus-meta">从 product_corpus 导入</p>
+                </div>
+              </div>
+              <label>接口地址<input id="domain-endpoint" value="https://plugin-approval.jdocloud.com/diver/bailian/a2a" /></label>
+              <label>关键词<input id="domain-search" type="search" placeholder="语料、场景、文件名" /></label>
+              <fieldset class="domain-module-field">
+                <legend>测试模块</legend>
+                <div class="domain-module-actions">
+                  <button class="ghost-button" type="button" id="domain-select-all-modules">全选模块</button>
+                  <button class="ghost-button" type="button" id="domain-clear-modules">清空模块</button>
+                </div>
+                <div class="domain-module-list" id="domain-module-list"></div>
+              </fieldset>
+              <label>场景文件<select id="domain-scene"></select></label>
+            </section>
+
+            <section class="panel domain-main-panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>落域测试台</h3>
+                  <p id="domain-count">0 条语料</p>
+                </div>
+              </div>
+              <div class="domain-kpis">
+                <div><span>执行数</span><strong id="domain-run-total">0</strong></div>
+                <div><span>准确率</span><strong id="domain-accuracy">--</strong></div>
+                <div><span>错误数</span><strong id="domain-failures">0</strong></div>
+                <div><span>平均耗时</span><strong id="domain-avg-latency">--</strong></div>
+              </div>
+              <div class="progress-track"><div id="domain-progress" class="progress-bar"></div></div>
+              <div class="domain-grid">
+                <div>
+                  <h4>语料列表</h4>
+                  <div class="domain-list-toolbar">
+                    <span class="domain-selected-note" id="domain-selected-note">已选择 0 项</span>
+                    <button class="ghost-button" id="domain-select-page">全选当前页</button>
+                    <button class="ghost-button" id="domain-select-filtered">全选全部结果</button>
+                    <button class="ghost-button" id="domain-clear-selected">清空选择</button>
+                    <button class="primary-button" id="domain-run-selected">执行选中语料</button>
+                  </div>
+                  <div id="domain-table" class="domain-table"></div>
+                  <div class="domain-pagination">
+                    <span id="domain-page-range">第 0-0 条/总共 0 条</span>
+                    <button class="ghost-button" id="domain-prev-page">上一页</button>
+                    <div class="domain-page-numbers" id="domain-page-numbers"></div>
+                    <button class="ghost-button" id="domain-next-page">下一页</button>
+                    <select id="domain-page-size" aria-label="每页条数">
+                      <option value="10">10 条/页</option>
+                      <option value="20" selected>20 条/页</option>
+                      <option value="50">50 条/页</option>
+                      <option value="100">100 条/页</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <h4>测试结果</h4>
+                  <div id="domain-results" class="domain-results empty-state">暂无落域测试结果。</div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="vehicle">
+          <div class="content-grid two-col">
+            <section class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>车机设备</h3>
+                  <p>登记车机或台架信息；真实连接状态以下方 ADB 设备为准</p>
+                </div>
+                <button class="primary-button" id="add-device">添加设备</button>
+              </div>
+              <div class="device-form">
+                <label>设备名称<input id="device-name-input" placeholder="例如：P7 台架 / 量产车机 A" /></label>
+                <label>连接方式<select id="device-type-input">
+                  <option>ADB + 音频 I/O</option>
+                  <option>ADB + CAN</option>
+                  <option>HTTP/WebSocket</option>
+                  <option>串口/日志</option>
+                  <option>音频 I/O</option>
+                  <option>CAN/LIN</option>
+                </select></label>
+                <label>版本/备注<input id="device-version-input" placeholder="例如：HU-2026.07.03 / 语言包版本" /></label>
+              </div>
+              <div id="device-list" class="device-list"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>连接适配器</h3>
+                  <p>后续接真实车机时每种协议单独实现</p>
+                </div>
+              </div>
+              <div class="adapter-grid">
+                <article><strong>ADB</strong><span>启动 App、拉日志、截图、录屏、UI 自动化</span></article>
+                <article><strong>HTTP/WebSocket</strong><span>直连 ASR/NLU/LLM 调试接口，适合文本模式</span></article>
+                <article><strong>音频 I/O</strong><span>播放语料音频、采集车机 TTS 和唤醒反馈</span></article>
+                <article><strong>CAN/LIN</strong><span>验证空调、车窗、灯光、座椅等车控结果</span></article>
+                <article><strong>串口/日志</strong><span>采集底层唤醒、ASR、TTS、性能指标</span></article>
+                <article><strong>视觉 OCR</strong><span>识别屏幕状态、弹窗和导航页面</span></article>
+              </div>
+            </section>
+
+            <section class="panel wide-panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>实机语音测试</h3>
+                  <p>通过本机播放“你好小豆 + 语料音频”，同时用 ADB 采集车机语音日志</p>
+                </div>
+                <button class="ghost-button" id="refresh-adb-devices">刷新 ADB</button>
+              </div>
+              <div class="config-grid">
+                <label>ADB 设备<select id="real-device-select"></select><span id="real-device-status" class="field-hint">尚未刷新 ADB 设备。</span></label>
+                <label>语音助手包名<input id="real-package-name" value="com.jidouauto.voiceassistant" /></label>
+                <label>唤醒词<input id="real-wake-word" value="你好小豆" /></label>
+                <label>唤醒后等待 ms<input id="real-wake-gap" type="number" min="0" value="2200" /></label>
+                <label>指令后采集 ms<input id="real-listen-ms" type="number" min="1000" value="14000" /></label>
+              </div>
+
+              <div class="real-audio-panel">
+                <div class="audio-actionbar">
+                  <span id="real-audio-count">0 条语料，已选 0 条</span>
+                  <div class="button-row">
+                    <button class="ghost-button" id="real-audio-select-page">选择当前页</button>
+                    <button class="ghost-button" id="real-audio-select-filtered">选择全部结果</button>
+                    <button class="ghost-button" id="real-audio-clear">清空选择</button>
+                  </div>
+                </div>
+                <div class="audio-controls real-audio-controls">
+                  <label>搜索语料<input id="real-audio-search" type="search" placeholder="编号、语料、意图、槽位" /></label>
+                  <label>每页条数<select id="real-audio-page-size"><option>10</option><option selected>20</option><option>50</option></select></label>
+                </div>
+                <div class="vehicle-filter-grid">
+                  <fieldset class="corpus-multi-field">
+                    <legend>一级类别</legend>
+                    <div class="corpus-multi-actions">
+                      <button class="ghost-button" type="button" data-real-audio-filter-all="categories">全选类别</button>
+                      <button class="ghost-button" type="button" data-real-audio-filter-clear="categories">清空类别</button>
+                    </div>
+                    <div class="corpus-multi-list" id="real-filter-category-list"></div>
+                  </fieldset>
+                  <fieldset class="corpus-multi-field">
+                    <legend>语料分组</legend>
+                    <div class="corpus-multi-actions">
+                      <button class="ghost-button" type="button" id="real-filter-group-select-all">全选分组</button>
+                      <button class="ghost-button" type="button" id="real-filter-group-clear">清空分组</button>
+                    </div>
+                    <div class="corpus-multi-list" id="real-filter-group-list"></div>
+                  </fieldset>
+                  <fieldset class="corpus-multi-field">
+                    <legend>环境等级</legend>
+                    <div class="corpus-multi-actions">
+                      <button class="ghost-button" type="button" data-real-audio-filter-all="envs">全选环境</button>
+                      <button class="ghost-button" type="button" data-real-audio-filter-clear="envs">清空环境</button>
+                    </div>
+                    <div class="corpus-multi-list" id="real-filter-env-list"></div>
+                  </fieldset>
+                  <fieldset class="corpus-multi-field">
+                    <legend>发音位置</legend>
+                    <div class="corpus-multi-actions">
+                      <button class="ghost-button" type="button" data-real-audio-filter-all="positions">全选位置</button>
+                      <button class="ghost-button" type="button" data-real-audio-filter-clear="positions">清空位置</button>
+                    </div>
+                    <div class="corpus-multi-list" id="real-filter-position-list"></div>
+                  </fieldset>
+                  <fieldset class="corpus-multi-field">
+                    <legend>优先级</legend>
+                    <div class="corpus-multi-actions">
+                      <button class="ghost-button" type="button" data-real-audio-filter-all="priorities">全选优先级</button>
+                      <button class="ghost-button" type="button" data-real-audio-filter-clear="priorities">清空优先级</button>
+                    </div>
+                    <div class="corpus-multi-list compact" id="real-filter-priority-list"></div>
+                  </fieldset>
+                  <fieldset class="corpus-multi-field">
+                    <legend>难度标签</legend>
+                    <div class="corpus-multi-actions">
+                      <button class="ghost-button" type="button" data-real-audio-filter-all="difficulties">全选难度</button>
+                      <button class="ghost-button" type="button" data-real-audio-filter-clear="difficulties">清空难度</button>
+                    </div>
+                    <div class="corpus-multi-list" id="real-filter-difficulty-list"></div>
+                  </fieldset>
+                  <fieldset class="corpus-multi-field">
+                    <legend>盲样</legend>
+                    <div class="corpus-multi-actions">
+                      <button class="ghost-button" type="button" data-real-audio-filter-all="blinds">全选盲样</button>
+                      <button class="ghost-button" type="button" data-real-audio-filter-clear="blinds">清空盲样</button>
+                    </div>
+                    <div class="corpus-multi-list compact" id="real-filter-blind-list"></div>
+                  </fieldset>
+                </div>
+                <div id="real-audio-list" class="real-audio-list empty-state">暂无语料。</div>
+                <div class="pager real-audio-pager">
+                  <span id="real-audio-page-range">第 0-0 条/总共 0 条</span>
+                  <button class="ghost-button" id="real-audio-prev">上一页</button>
+                  <span id="real-audio-page-info">1 / 1</span>
+                  <button class="ghost-button" id="real-audio-next">下一页</button>
+                </div>
+              </div>
+              <div class="button-row">
+                <button class="primary-button" id="run-real-plan">执行选中音频</button>
+                <button class="danger-button" id="stop-real-run">停止</button>
+              </div>
+              <div id="adb-device-list" class="adb-device-list empty-state">尚未刷新 ADB 设备。</div>
+              <pre id="real-voice-log" class="log-box compact-log">等待执行。请确认电脑扬声器靠近车机麦克风，或已接入台架音频输入。</pre>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="report">
+          <div class="report-workspace">
+            <aside class="panel report-history-panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>历史报告</h3>
+                  <p id="report-history-meta">报告保存在 reports 目录</p>
+                </div>
+                <button class="ghost-button" id="refresh-reports">刷新</button>
+              </div>
+              <div id="report-history-list" class="report-history-list empty-state">暂无历史报告。</div>
+            </aside>
+            <div class="report-current">
+              <section class="panel">
+                <div class="panel-heading">
+                  <div>
+                    <h3 id="report-detail-title">当前评测报告</h3>
+                    <p id="report-detail-desc">自动汇总执行数、通过数、失败数和通过率</p>
+                  </div>
+                  <div class="button-row" id="report-current-actions">
+                    <button class="primary-button" id="save-report">保存报告</button>
+                    <button class="ghost-button" id="export-report">导出 CSV</button>
+                  </div>
+                </div>
+                <div class="report-kpis">
+                  <div><span>执行数</span><strong id="report-total">0</strong></div>
+                  <div><span>通过数</span><strong id="report-pass-count">0</strong></div>
+                  <div><span>失败数</span><strong id="report-fail-count">0</strong></div>
+                  <div><span>通过率</span><strong id="report-pass-rate">--</strong></div>
+                </div>
+                <div class="report-filter-bar">
+                  <label>结果<select id="report-filter-result">
+                    <option value="">全部结果</option>
+                    <option value="fail">仅失败</option>
+                    <option value="pass">仅通过</option>
+                  </select></label>
+                  <label>关键词<input id="report-filter-search" type="search" placeholder="编号、语料、原因、ASR" /></label>
+                  <label>类别/模块<select id="report-filter-category"></select></label>
+                  <label>模式/域<select id="report-filter-mode"></select></label>
+                  <label>优先级<select id="report-filter-priority"></select></label>
+                  <button class="ghost-button" id="report-filter-reset">重置筛选</button>
+                </div>
+                <div id="report-bars" class="bar-list"></div>
+              </section>
+              <section class="panel">
+                <div class="panel-heading">
+                  <div>
+                    <h3>测试明细</h3>
+                    <p>可按结果、类别、模式、优先级和关键词筛选查看</p>
+                  </div>
+                </div>
+                <div id="failure-list" class="failure-list empty-state">暂无测试明细。</div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="./assets/data.js"></script>
+    <script src="/api/voice-test/audio-manifest.js?v=20260722-integrated"></script>
+    <script src="./assets/domain-corpus.js"></script>
+    <script src="./app.js?v=20260722-integrated"></script>
+  </body>
+</html>
