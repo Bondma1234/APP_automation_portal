@@ -21,6 +21,12 @@ def start_run(body: RunBody):
             "functional_cases_total": job["functional_cases_total"]}
 
 
+@router.get("/active")
+def active_runs(include_terminal: bool = False):
+    """返回当前进程内可恢复的任务快照，默认仅包含活动任务。"""
+    return run_service.list_active_jobs(include_terminal=include_terminal)
+
+
 @router.get("/{job_id}/progress")
 def progress(job_id: str):
     job = run_service.get_progress(job_id)
