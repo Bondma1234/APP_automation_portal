@@ -39,25 +39,6 @@ python -m pytest backend\tests -q
 
 > 当前认证是原型阶段的轻量校验，并非生产级服务端会话或权限系统。正式部署前应替换为完整鉴权并修改默认密码。
 
-## Gerrit 获取与提交
-
-Gerrit 项目页：<http://jdo-gerrit.aijidou.com/#/admin/projects/jdo-test-platform>。页面地址中的 `#/admin/...` 是管理界面，不是 Git clone URL；本项目使用 SSH：
-
-```powershell
-$env:GERRIT_USER = "你的 Gerrit 用户名"  # 当前维护账号示例：martinma
-git clone "ssh://${env:GERRIT_USER}@jdo-gerrit.aijidou.com:29418/jdo-test-platform"
-cd jdo-test-platform
-scp -O -P 29418 "${env:GERRIT_USER}@jdo-gerrit.aijidou.com:hooks/commit-msg" .git/hooks/commit-msg
-```
-
-Gerrit 2.15 的 SSH 服务只支持旧版 `ssh-rsa` 签名。新版 OpenSSH 若报 `Permission denied (publickey)`，先确认本机公钥已登记到 Gerrit 的 **Settings → SSH Public Keys**，再在个人 `~/.ssh/config` 中为该主机添加 `PubkeyAcceptedAlgorithms +ssh-rsa`；这属于本机兼容配置，不进入仓库。
-
-开发提交必须使用已绑定到 Gerrit 账号的姓名和邮箱，并由 `commit-msg` hook 写入 `Change-Id`。完成本地验证后推送评审引用，不直接覆盖主分支：
-
-```powershell
-git push origin HEAD:refs/for/master
-```
-
 ## 当前核心能力
 
 ### 用例、脚本与多框架适配
